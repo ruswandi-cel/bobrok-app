@@ -41,15 +41,13 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Checklist Logistik - BOBROK HUB</title>
+    <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
     <style>
-        body { padding: 20px; }
-        .container { max-width: 1000px; margin: auto; }
-        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
-        .btn-back { color: #adb5bd; text-decoration: none; font-size: 14px; display: inline-block; margin-bottom: 10px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px; }
-        .item-card { background: #15191d; padding: 20px; border-radius: 12px; border: 1px solid #2c3136; display: flex; flex-direction: column; }
-        .item-card h3 { margin: 0 0 12px 0; border-bottom: 1px solid #2c3136; padding-bottom: 10px; }
+        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+        .item-card { background: var(--card-bg); padding: 20px; border-radius: 14px; border: 1px solid var(--border); display: flex; flex-direction: column; }
+        .item-card h3 { margin: 0 0 12px 0; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
         label { font-size: 12px; color: #adb5bd; }
         select {
             width: 100%;
@@ -59,7 +57,7 @@ try {
             background: #0b0e11;
             color: #fff;
             border: 1px solid #2c3136;
-            border-radius: 6px;
+            border-radius: 8px;
         }
         .kondisi-good { color: #2ecc71; font-weight: bold; }
         .kondisi-bad { color: #ff4757; font-weight: bold; }
@@ -68,13 +66,13 @@ try {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border-top: 1px solid #2c3136;
+            border-top: 1px solid var(--border);
             padding-top: 14px;
         }
         .action-link { text-decoration: none; font-size: 13px; font-weight: bold; background: none; border: none; padding: 0; cursor: pointer; }
         .edit-link { color: #ffc107; }
         .delete-link { color: #ff4757; }
-        .empty { grid-column: 1 / -1; text-align: center; color: #6c757d; padding: 40px; }
+        .empty { grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 56px 20px; }
         .err {
             background: rgba(255, 71, 87, 0.12);
             color: #ff6b81;
@@ -86,17 +84,27 @@ try {
         }
     </style>
 </head>
-<body>
+<body class="has-bottom-nav">
 
-<div class="container">
-    <a href="index.php" class="btn-back">← Kembali ke Dashboard</a>
+<header class="app-topbar">
+    <div class="app-topbar-inner">
+        <a href="index.php" class="brand-link">
+            <img src="logo.png" alt="Logo Bobrok Team" class="brand-logo-sm">
+            <span>🎒 CHECKLIST <span style="color:#00aaff;">LOGISTIK</span></span>
+        </a>
+        <?php require __DIR__ . '/topbar-nav.php'; ?>
+        <div class="topbar-actions">
+            <a href="tambah.php" class="btn btn-primary" style="padding:8px 14px; font-size:12px;">+ Barang</a>
+        </div>
+    </div>
+</header>
 
+<main class="fluid-page">
     <div class="header-flex">
         <div>
             <h2 style="margin:0;">Checklist Logistik Group</h2>
-            <p style="color:#adb5bd; margin:4px 0 0 0; font-size:13px;">Kelola perlengkapan camping BOBROK TEAM</p>
+            <p style="color:#adb5bd; margin:4px 0 0 0; font-size:13px;">Kelola perlengkapan camping BOBROK TEAM (<?= count($items) ?> item)</p>
         </div>
-        <a href="tambah.php" class="btn btn-primary">+ Tambah Barang</a>
     </div>
 
     <?php if ($error !== ''): ?>
@@ -110,7 +118,7 @@ try {
                 <h3><?= e($item['nama_barang']) ?></h3>
 
                 <p style="margin-top:0; font-size:13px;">
-                    Status: <strong style="color:#007bff;"><?= e($item['status']) ?></strong><br>
+                    Status: <strong style="color:#00aaff;"><?= e($item['status']) ?></strong><br>
                     Kondisi:
                     <span class="<?= ($item['kondisi'] ?? '') === 'Bagus' ? 'kondisi-good' : 'kondisi-bad' ?>">
                         <?= e(strtoupper((string)($item['kondisi'] ?? 'Rusak'))) ?>
@@ -159,10 +167,16 @@ try {
             </div>
             <?php endforeach; ?>
         <?php else: ?>
-            <div class="empty">Belum ada data inventaris.</div>
+            <div class="card empty">
+                <div style="font-size:46px; margin-bottom:8px;">🎒</div>
+                <p style="margin:0 0 16px 0;">Belum ada data inventaris.</p>
+                <a href="tambah.php" class="btn btn-primary" style="display:inline-flex;">+ Tambah Barang Pertama</a>
+            </div>
         <?php endif; ?>
     </div>
-</div>
+</main>
+
+<?php require __DIR__ . '/bottom-nav.php'; ?>
 
 </body>
 </html>

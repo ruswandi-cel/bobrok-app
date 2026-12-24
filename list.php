@@ -17,27 +17,37 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daftar Anggota - BOBROK HUB</title>
+    <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
     <style>
-        body { padding: 20px; }
-        .container { max-width: 900px; margin: auto; }
-        .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid #2c3136; }
-        table { width: 100%; border-collapse: collapse; background: #15191d; min-width: 480px; }
-        th, td { padding: 14px 15px; text-align: left; border-bottom: 1px solid #2c3136; }
-        th { background: #007bff; color: white; font-size: 13px; }
-        .badge { padding: 5px 10px; border-radius: 4px; font-size: 11px; font-weight: bold; }
-        .online { background: #28a745; color: #fff; }
-        .offline { background: #6c757d; color: #fff; }
+        .table-wrap { overflow-x: auto; border-radius: 14px; border: 1px solid var(--border); background: var(--card-bg); }
+        table { width: 100%; border-collapse: collapse; min-width: 480px; }
+        th, td { padding: 15px 18px; text-align: left; border-bottom: 1px solid var(--border); }
+        th { background: rgba(0, 123, 255, 0.2); color: #f8f9fa; font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; }
+        tr:last-child td { border-bottom: none; }
+        .badge { padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: bold; }
+        .online { background: rgba(46, 204, 113, 0.16); color: #2ecc71; border: 1px solid rgba(46, 204, 113, 0.4); }
+        .offline { background: rgba(156, 163, 175, 0.14); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.25); }
         .btn-edit { color: #ffc107; text-decoration: none; font-weight: bold; font-size: 13px; }
-        .btn-back { display: inline-block; margin-bottom: 16px; color: #adb5bd; text-decoration: none; font-size: 14px; }
-        .empty { text-align: center; color: #6c757d; padding: 24px; }
+        .empty { text-align: center; color: #6c757d; padding: 32px; }
     </style>
 </head>
-<body>
-    <div class="container">
-        <a href="index.php" class="btn-back">← Kembali ke Dashboard</a>
-        <h2>Manajemen Anggota (<?= count($anggota) ?>)</h2>
+<body class="has-bottom-nav">
 
+    <header class="app-topbar">
+        <div class="app-topbar-inner">
+            <a href="index.php" class="brand-link">
+                <img src="logo.png" alt="Logo Bobrok Team" class="brand-logo-sm">
+                <span>👥 ANGGOTA <span style="color:#00aaff;">(<?= count($anggota) ?>)</span></span>
+            </a>
+            <?php require __DIR__ . '/topbar-nav.php'; ?>
+            <div class="topbar-actions">
+                <a href="index.php" style="color:#adb5bd; text-decoration:none; font-size:12px;">← Dashboard</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="fluid-page">
         <div class="table-wrap">
             <table>
                 <thead>
@@ -53,7 +63,7 @@ try {
                         <?php foreach ($anggota as $row): ?>
                         <tr>
                             <td><strong><?= e($row['nama']) ?></strong></td>
-                            <td>@<?= e($row['username']) ?></td>
+                            <td style="color:#9ca3af;">@<?= e($row['username']) ?></td>
                             <td>
                                 <span class="badge <?= ($row['status'] ?? '') === 'online' ? 'online' : 'offline' ?>">
                                     <?= e(strtoupper((string)($row['status'] ?? 'offline'))) ?>
@@ -72,6 +82,9 @@ try {
                 </tbody>
             </table>
         </div>
-    </div>
+    </main>
+
+    <?php require __DIR__ . '/bottom-nav.php'; ?>
+
 </body>
 </html>

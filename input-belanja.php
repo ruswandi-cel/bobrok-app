@@ -75,9 +75,18 @@ if ($trip) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Input Belanja - BOBROK HUB</title>
+<link rel="icon" type="image/png" href="logo.png">
 <link rel="stylesheet" href="style.css">
 <style>
-.container { max-width: 560px; margin: auto; padding: 20px; }
+.belanja-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+}
+@media (min-width: 900px) {
+    .belanja-layout { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); }
+}
 .trip-info {
     background: rgba(46, 204, 113, 0.1);
     color: var(--success);
@@ -101,13 +110,14 @@ input {
 }
 .table-box {
     background: var(--card-bg);
-    border-radius: 12px;
+    border-radius: 14px;
     overflow-x: auto;
     border: 1px solid var(--border);
 }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 360px; }
-th, td { padding: 12px; border-bottom: 1px solid #2c3136; text-align: left; }
-th { background: #15191d; color: var(--text-muted); }
+th, td { padding: 13px 16px; border-bottom: 1px solid var(--border); text-align: left; }
+th { background: rgba(0, 123, 255, 0.16); color: #f8f9fa; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+tr:last-child td { border-bottom: none; }
 .btn-edit { color: #f1c40f; text-decoration: none; font-weight: 600; }
 .btn-del {
     color: #ff4757;
@@ -130,66 +140,81 @@ th { background: #15191d; color: var(--text-muted); }
 }
 </style>
 </head>
-<body>
+<body class="has-bottom-nav">
 
-<div class="container">
-    <div class="card">
-        <h3 style="margin-top:0;">🛒 Input Belanja</h3>
+<header class="app-topbar">
+    <div class="app-topbar-inner">
+        <a href="index.php" class="brand-link">
+            <img src="logo.png" alt="Logo Bobrok Team" class="brand-logo-sm">
+            <span>🛒 INPUT <span style="color:#2ecc71;">BELANJA</span></span>
+        </a>
+        <?php require __DIR__ . '/topbar-nav.php'; ?>
+        <div class="topbar-actions">
+            <a href="kas.php" style="color:#adb5bd; text-decoration:none; font-size:12px;">← Kas Besar</a>
+        </div>
+    </div>
+</header>
 
-        <div class="trip-info">
-            <span>Trip: <b><?= e($trip['nama_trip'] ?? 'Tidak Ada') ?></b></span>
-            <span>Total: <b>Rp <?= number_format($total_belanja, 0, ',', '.') ?></b></span>
+<main class="fluid-page">
+    <div class="belanja-layout">
+        <div class="card" style="margin-bottom:0;">
+            <h3 style="margin-top:0;">🛒 Catat Pengeluaran</h3>
+
+            <div class="trip-info">
+                <span>Trip: <b><?= e($trip['nama_trip'] ?? 'Tidak Ada') ?></b></span>
+                <span>Total: <b>Rp <?= number_format($total_belanja, 0, ',', '.') ?></b></span>
+            </div>
+
+            <?php if ($error !== ''): ?>
+                <div class="err"><?= e($error) ?></div>
+            <?php endif; ?>
+
+            <form method="POST">
+                <input type="text" name="keterangan" placeholder="Contoh: Beli Beras" required>
+                <input type="number" name="nominal" placeholder="Contoh: 50000" min="1" step="1" required>
+                <button type="submit" name="simpan" class="btn btn-success" style="width:100%;">Simpan</button>
+            </form>
         </div>
 
-        <?php if ($error !== ''): ?>
-            <div class="err"><?= e($error) ?></div>
-        <?php endif; ?>
-
-        <form method="POST">
-            <input type="text" name="keterangan" placeholder="Contoh: Beli Beras" required>
-            <input type="number" name="nominal" placeholder="Contoh: 50000" min="1" step="1" required>
-            <button type="submit" name="simpan" class="btn btn-success" style="width:100%;">Simpan</button>
-        </form>
-
-        <a href="index.php" style="display:block; text-align:center; margin-top:12px; color:#adb5bd; text-decoration:none; font-size:13px;">← Dashboard</a>
-    </div>
-
-    <div class="table-box">
-        <table>
-            <thead>
-                <tr>
-                    <th>Barang</th>
-                    <th>Nominal</th>
-                    <th>Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php if (!empty($list_belanja)): ?>
-                    <?php foreach ($list_belanja as $b): ?>
+        <div class="table-box">
+            <table>
+                <thead>
                     <tr>
-                        <td><?= e($b['keterangan']) ?></td>
-                        <td style="white-space:nowrap;">Rp <?= number_format((int)$b['nominal'], 0, ',', '.') ?></td>
-                        <td class="aksi-cell">
-                            <a href="edit-belanja.php?id=<?= (int)$b['id_belanja'] ?>" class="btn-edit">Edit</a>
-                            |
-                            <form method="POST" style="display:inline;" onsubmit="return confirm('Hapus data ini?');">
-                                <input type="hidden" name="hapus_id" value="<?= (int)$b['id_belanja'] ?>">
-                                <button type="submit" class="btn-del">Hapus</button>
-                            </form>
-                        </td>
+                        <th>Barang</th>
+                        <th>Nominal</th>
+                        <th>Aksi</th>
                     </tr>
-                    <?php endforeach; ?>
-                <?php else: ?>
-                    <tr>
-                        <td colspan="3" style="text-align:center; color:#6c757d; padding:20px;">
-                            Belum ada pengeluaran
-                        </td>
-                    </tr>
-                <?php endif; ?>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <?php if (!empty($list_belanja)): ?>
+                        <?php foreach ($list_belanja as $b): ?>
+                        <tr>
+                            <td><?= e($b['keterangan']) ?></td>
+                            <td style="white-space:nowrap;">Rp <?= number_format((int)$b['nominal'], 0, ',', '.') ?></td>
+                            <td class="aksi-cell">
+                                <a href="edit-belanja.php?id=<?= (int)$b['id_belanja'] ?>" class="btn-edit">Edit</a>
+                                |
+                                <form method="POST" style="display:inline;" onsubmit="return confirm('Hapus data ini?');">
+                                    <input type="hidden" name="hapus_id" value="<?= (int)$b['id_belanja'] ?>">
+                                    <button type="submit" class="btn-del">Hapus</button>
+                                </form>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="3" style="text-align:center; color:#6c757d; padding:28px;">
+                                Belum ada pengeluaran
+                            </td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
     </div>
-</div>
+</main>
+
+<?php require __DIR__ . '/bottom-nav.php'; ?>
 
 </body>
 </html>

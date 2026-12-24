@@ -8,17 +8,19 @@ $namaUser = htmlspecialchars(currentUserName(), ENT_QUOTES, 'UTF-8');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BOBROK HUB - Safety &amp; Brotherhood</title>
+    <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <nav style="background: #15191d; padding: 15px; border-bottom: 1px solid #2c3136;">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-            <a href="index.php" style="display: flex; align-items: center; text-decoration: none;">
-                <span style="display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: #007bff; color: #fff; font-weight: bold; margin-right: 10px;">B</span>
-                <span style="font-weight: bold; color: #007bff;">BOBROK HUB</span>
+<body class="has-bottom-nav">
+    <header class="app-topbar">
+        <div class="app-topbar-inner">
+            <a href="index.php" class="brand-link">
+                <img src="logo.png" alt="Logo Bobrok Team" class="brand-logo-sm">
+                <span>BOBROK <span style="color:#00aaff;">HUB</span></span>
             </a>
-            <div style="font-size: 14px; color: #adb5bd;">
-                Halo, <strong><?= $namaUser ?></strong>
+            <?php require __DIR__ . '/topbar-nav.php'; ?>
+            <div class="topbar-actions" style="font-size: 13px; color: #adb5bd;">
+                Halo, <strong style="color:#f8f9fa;"><?= $namaUser ?></strong>
             </div>
         </div>
-    </nav>
+    </header>

@@ -17,6 +17,7 @@ try {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tracking Live - BOBROK HUB</title>
+<link rel="icon" type="image/png" href="logo.png">
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 
@@ -32,7 +33,7 @@ try {
 * { box-sizing: border-box; }
 body { margin:0; font-family:sans-serif; background:var(--bg); color:white; }
 
-.container { display:flex; height:100vh; width:100%; overflow:hidden; }
+.container { display:flex; height:100vh; height:100dvh; width:100%; overflow:hidden; }
 
 /* SIDEBAR */
 .sidebar {

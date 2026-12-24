@@ -75,5 +75,20 @@ CREATE TABLE IF NOT EXISTS `chat` (
   CONSTRAINT `fk_chat_anggota` FOREIGN KEY (`id_anggota`) REFERENCES `anggota` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `titik_rest` (
+  `id_rest` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `id_trip` INT UNSIGNED DEFAULT NULL,
+  `urutan` INT UNSIGNED NOT NULL DEFAULT 1,
+  `nama_rest` VARCHAR(150) NOT NULL,
+  `latitude` DECIMAL(10, 7) NOT NULL,
+  `longitude` DECIMAL(10, 7) NOT NULL,
+  `catatan` VARCHAR(255) DEFAULT NULL,
+  `status` ENUM('belum', 'tercapai') NOT NULL DEFAULT 'belum',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_rest`),
+  KEY `idx_rest_trip` (`id_trip`),
+  CONSTRAINT `fk_rest_trip` FOREIGN KEY (`id_trip`) REFERENCES `trip` (`id_trip`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT IGNORE INTO `anggota` (`id`, `nama`, `username`, `status`, `no_urut`) VALUES
   (1, 'Elliot', 'elliot', 'online', 1);

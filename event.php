@@ -15,73 +15,64 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Info Trip - BOBROK HUB</title>
+    <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
     <style>
-        .event-header {
-            background: rgba(21, 25, 29, 0.85);
-            padding: 20px;
-            border-bottom: 2px solid var(--primary);
-            backdrop-filter: blur(10px);
+        .trip-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 14px;
         }
-        .detail-box {
-            max-width: 680px;
-            margin: 0 auto;
-            padding: 20px;
-            padding-bottom: 60px;
+        @media (min-width: 768px) {
+            .trip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 1100px) {
+            .trip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         .info-card {
             background: var(--card-bg);
-            padding: 15px;
-            border-radius: 12px;
-            margin-bottom: 15px;
+            padding: 18px 20px;
+            clip-path: var(--cut);
             border: 1px solid var(--border);
             border-left: 4px solid var(--success);
+            backdrop-filter: blur(12px);
         }
         .info-label {
             color: var(--text-muted);
             font-size: 11px;
-            font-weight: bold;
+            font-weight: 700;
             display: block;
-            margin-bottom: 5px;
-            letter-spacing: 1px;
+            margin-bottom: 6px;
+            letter-spacing: 0.9px;
         }
-        .info-value {
-            font-size: 15px;
-            font-weight: bold;
-            color: #fff;
-            display: block;
-        }
-        .btn-map {
-            display: block;
-            background: var(--primary);
-            color: white;
-            text-align: center;
-            padding: 15px;
-            border-radius: 12px;
-            text-decoration: none;
-            font-weight: bold;
-            margin-top: 20px;
-            box-shadow: 0 4px 15px var(--primary-glow);
-        }
+        .info-value { font-size: 17px; font-weight: 700; color: #fff; display: block; }
         .member-tag {
             display: inline-block;
-            background: rgba(255, 255, 255, 0.1);
+            background: rgba(0, 123, 255, 0.14);
             padding: 5px 12px;
-            border-radius: 20px;
+            border-radius: 999px;
             font-size: 12px;
-            margin: 4px 2px;
-            border: 1px solid var(--border);
+            margin: 4px 3px 0 0;
+            border: 1px solid rgba(0, 198, 255, 0.28);
         }
     </style>
 </head>
-<body>
+<body class="has-bottom-nav">
 
-    <div class="event-header">
-        <a href="index.php" style="color:var(--text-muted); text-decoration:none; font-size: 14px;">← Dashboard</a>
-        <h2 style="margin: 10px 0 0 0; letter-spacing: 1px;">📅 DETAIL TRIP</h2>
-    </div>
+    <header class="app-topbar">
+        <div class="app-topbar-inner">
+            <a href="index.php" class="brand-link">
+                <img src="logo.png" alt="Logo Bobrok Team" class="brand-logo-sm">
+                <span>📅 DETAIL <span style="color:#00aaff;">TRIP</span></span>
+            </a>
+            <?php require __DIR__ . '/topbar-nav.php'; ?>
+            <div class="topbar-actions">
+                <a href="set-budget.php" class="status-pill" style="text-decoration:none;">+ Trip Baru</a>
+            </div>
+        </div>
+    </header>
 
-    <div class="detail-box">
+    <main class="fluid-page">
         <?php if ($trip): ?>
             <?php
             $tanggalTs = !empty($trip['tanggal_trip']) ? strtotime($trip['tanggal_trip']) : false;
@@ -93,56 +84,60 @@ try {
             }
             $mapQuery = rawurlencode((string)($trip['nama_trip'] ?? 'camping ground'));
             ?>
-            <div class="info-card" style="border-left-color: var(--primary);">
-                <span class="info-label">BUDGET OPERASIONAL</span>
-                <span class="info-value">Rp <?= number_format((int)($trip['budget_awal'] ?? 0), 0, ',', '.') ?></span>
-            </div>
+            <div class="trip-grid">
+                <div class="info-card" style="border-left-color: var(--primary);">
+                    <span class="info-label">BUDGET OPERASIONAL</span>
+                    <span class="info-value">Rp <?= number_format((int)($trip['budget_awal'] ?? 0), 0, ',', '.') ?></span>
+                </div>
 
-            <div class="info-card" style="border-left-color: var(--success);">
-                <span class="info-label">TUJUAN &amp; WAKTU</span>
-                <span class="info-value"><?= e(strtoupper((string)($trip['nama_trip'] ?? '-'))) ?></span>
-                <span style="font-size: 13px; color: var(--text-muted);">
-                    🗓️ <?= $tanggalTs ? date('l, d F Y', $tanggalTs) : 'Tanggal belum ditentukan' ?>
-                </span>
-            </div>
+                <div class="info-card" style="border-left-color: var(--success);">
+                    <span class="info-label">TUJUAN &amp; WAKTU</span>
+                    <span class="info-value"><?= e(strtoupper((string)($trip['nama_trip'] ?? '-'))) ?></span>
+                    <span style="font-size: 13px; color: var(--text-muted);">
+                        🗓️ <?= $tanggalTs ? date('l, d F Y', $tanggalTs) : 'Tanggal belum ditentukan' ?>
+                    </span>
+                </div>
 
-            <div class="info-card" style="border-left-color: #ffc107;">
-                <span class="info-label">TITIK KUMPUL (TIKUM)</span>
-                <span class="info-value"><?= e($trip['titik_kumpul'] ?: 'Basecamp Bobrok') ?></span>
-                <span style="font-size: 13px; color: var(--text-muted);">
-                    ⏰ Pukul <?= $jamTs ? date('H:i', $jamTs) : '20:00' ?> WIB
-                </span>
-            </div>
+                <div class="info-card" style="border-left-color: var(--warning);">
+                    <span class="info-label">TITIK KUMPUL (TIKUM)</span>
+                    <span class="info-value"><?= e($trip['titik_kumpul'] ?: 'Basecamp Bobrok') ?></span>
+                    <span style="font-size: 13px; color: var(--text-muted);">
+                        ⏰ Pukul <?= $jamTs ? date('H:i', $jamTs) : '20:00' ?> WIB
+                    </span>
+                </div>
 
-            <div class="info-card" style="border-left-color: #e83e8c;">
-                <span class="info-label">ANGGOTA BERANGKAT</span>
-                <div style="margin-top: 10px;">
-                    <?php foreach ($peserta as $p): ?>
-                        <span class="member-tag">🏍️ <?= e($p) ?></span>
-                    <?php endforeach; ?>
+                <div class="info-card" style="border-left-color: #e83e8c;">
+                    <span class="info-label">ANGGOTA BERANGKAT</span>
+                    <div style="margin-top: 8px;">
+                        <?php foreach ($peserta as $p): ?>
+                            <span class="member-tag">🏍️ <?= e($p) ?></span>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <div class="info-card" style="border-left-color: var(--danger); grid-column: 1 / -1;">
+                    <span class="info-label">UCAPAN KESELAMATAN</span>
+                    <p style="font-size: 14px; line-height: 1.6; color: #e9ecef; margin: 8px 0 0 0; font-style: italic;">
+                        "<?= e($trip['pesan_safety'] ?: 'Tetap utamakan keselamatan, cek kondisi motor sebelum gas!') ?>"
+                    </p>
                 </div>
             </div>
 
-            <div class="info-card" style="border-left-color: var(--danger);">
-                <span class="info-label">UCAPAN KESELAMATAN</span>
-                <p style="font-size: 13px; line-height: 1.6; color: #e9ecef; margin: 8px 0 0 0; font-style: italic;">
-                    "<?= e($trip['pesan_safety'] ?: 'Tetap utamakan keselamatan, cek kondisi motor sebelum gas!') ?>"
-                </p>
-            </div>
-
-            <a href="https://www.google.com/maps/search/?api=1&amp;query=<?= $mapQuery ?>" target="_blank" rel="noopener noreferrer" class="btn-map">
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=<?= $mapQuery ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="width:100%; max-width:420px; padding:14px; margin-top:20px;">
                 🗺️ LIHAT RUTE DI GOOGLE MAPS
             </a>
 
         <?php else: ?>
-            <div style="text-align: center; padding: 50px 20px;">
-                <div style="font-size: 50px;">☕</div>
-                <h3 style="color: #6c757d;">Belum ada trip aktif.</h3>
-                <p style="color: #6c757d; margin-bottom: 20px;">Waktunya ngopi dulu atau rencanakan trip baru!</p>
+            <div class="card" style="text-align: center; padding: 64px 20px;">
+                <div style="font-size: 52px; margin-bottom: 10px;">☕</div>
+                <h3 style="margin: 0 0 8px 0;">Belum ada trip aktif</h3>
+                <p style="color: var(--text-muted); font-size: 13px; margin: 0 0 22px 0;">Waktunya ngopi dulu atau rencanakan touring berikutnya!</p>
                 <a href="set-budget.php" class="btn btn-primary" style="display:inline-flex;">🚀 Buat Trip Baru</a>
             </div>
         <?php endif; ?>
-    </div>
+    </main>
+
+    <?php require __DIR__ . '/bottom-nav.php'; ?>
 
 </body>
 </html>
