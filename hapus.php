@@ -1,22 +1,20 @@
 <?php
-include '../../includes/auth.php';
+require_once __DIR__ . '/auth.php';
 cekLogin();
+require_once __DIR__ . '/db.php';
 
-include '../../includes/db.php';
-
-// ========================
-// VALIDASI ID
-// ========================
-if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    header("Location: checklist.php");
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('Location: checklist.php');
     exit;
 }
 
-$id = (int) $_GET['id'];
+if (!isset($_POST['id']) || !is_numeric($_POST['id'])) {
+    header('Location: checklist.php');
+    exit;
+}
 
-// ========================
-// CEK DATA DULU
-// ========================
+$id = (int)$_POST['id'];
+
 $stmt = $conn->prepare("SELECT nama_barang FROM inventaris WHERE id_barang = ?");
 $stmt->execute([$id]);
 $item = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -26,22 +24,13 @@ if (!$item) {
     exit;
 }
 
-// ========================
-// PROSES DELETE
-// ========================
 try {
-
     $stmt = $conn->prepare("DELETE FROM inventaris WHERE id_barang = ?");
     $stmt->execute([$id]);
 
-    echo "<script>
-        alert('Barang \"".htmlspecialchars($item['nama_barang'])."\" berhasil dihapus!');
-        window.location='checklist.php';
-    </script>";
-
-} catch (PDOException $e) {
-
+    $msg = json_encode('Barang "' . (string)$item['nama_barang'] . '" berhasil dihapus!', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+    echo "<script>alert($msg); window.location='checklist.php';</script>";
+} catch (PDOException $ex) {
+    error_log('hapus.php error: ' . $ex->getMessage());
     echo "<script>alert('Gagal menghapus data!'); window.location='checklist.php';</script>";
-
 }
-?>

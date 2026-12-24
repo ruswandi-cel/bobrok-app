@@ -1,0 +1,13 @@
+# File upload pengguna
+uploads/galeri/*
+!uploads/galeri/.gitkeep
+
+# Konfigurasi lokal / rahasia
+.env
+*.local.php
+
+# Sistem & editor
+.DS_Store
+Thumbs.db
+*.swp
+*.log

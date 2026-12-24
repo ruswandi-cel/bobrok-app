@@ -1,79 +1,98 @@
 <?php
-include '../../includes/auth.php';
+require_once __DIR__ . '/auth.php';
 cekLogin();
+require_once __DIR__ . '/db.php';
 
-include '../../includes/db.php';
-
-// VALIDASI ID
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    die("ID tidak valid!");
+    header('Location: list.php');
+    exit;
 }
 
-$id = (int) $_GET['id'];
+$id = (int)$_GET['id'];
 
-// AMBIL DATA USER
 $stmt = $conn->prepare("SELECT * FROM anggota WHERE id = ?");
 $stmt->execute([$id]);
 $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$user) {
-    die("Anggota tidak ditemukan!");
+    http_response_code(404);
+    die('Anggota tidak ditemukan!');
 }
 
-// PROSES UPDATE
+$error = '';
 if (isset($_POST['update'])) {
-    $nama = trim($_POST['nama']);
-    $status = $_POST['status'];
+    $nama = trim((string)($_POST['nama'] ?? ''));
+    $status = (string)($_POST['status'] ?? '');
 
-    // VALIDASI
-    if ($nama == '') {
-        echo "<script>alert('Nama tidak boleh kosong!');</script>";
-    } elseif (!in_array($status, ['online', 'offline'])) {
-        echo "<script>alert('Status tidak valid!');</script>";
+    if ($nama === '') {
+        $error = 'Nama tidak boleh kosong!';
+    } elseif (!in_array($status, ['online', 'offline'], true)) {
+        $error = 'Status tidak valid!';
     } else {
-        $sql = "UPDATE anggota SET nama = ?, status = ? WHERE id = ?";
-        $update = $conn->prepare($sql);
-
-        if ($update->execute([$nama, $status, $id])) {
-            echo "<script>alert('Data Berhasil Diupdate!'); window.location='list.php';</script>";
+        try {
+            $update = $conn->prepare("UPDATE anggota SET nama = ?, status = ? WHERE id = ?");
+            $update->execute([$nama, $status, $id]);
+            echo "<script>alert('Data berhasil diupdate!'); window.location='list.php';</script>";
             exit;
-        } else {
-            echo "<script>alert('Gagal update data!');</script>";
+        } catch (PDOException $ex) {
+            error_log('edit.php error: ' . $ex->getMessage());
+            $error = 'Gagal update data!';
         }
     }
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Edit Anggota</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Anggota - BOBROK HUB</title>
+    <link rel="stylesheet" href="style.css">
     <style>
-        body { font-family: sans-serif; background: #0b0e11; color: #fff; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
-        .form-card { background: #15191d; padding: 30px; border-radius: 12px; width: 350px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
-        input, select { width: 100%; padding: 10px; margin: 10px 0; background: #0b0e11; border: 1px solid #2c3136; color: white; border-radius: 5px; box-sizing: border-box; }
-        button { width: 100%; padding: 10px; background: #007bff; border: none; color: white; border-radius: 5px; cursor: pointer; font-weight: bold; }
-        button:hover { background: #0056b3; }
-        a { display: block; text-align: center; margin-top: 15px; color: #adb5bd; text-decoration: none; font-size: 14px; }
+        body { display: flex; justify-content: center; align-items: center; padding: 20px; min-height: 100vh; }
+        .form-card { width: 100%; max-width: 380px; }
+        label { font-size: 12px; color: var(--text-muted); display: block; margin-top: 12px; }
+        input, select {
+            width: 100%;
+            padding: 12px;
+            margin-top: 6px;
+            background: #0b0e11;
+            border: 1px solid #2c3136;
+            color: white;
+            border-radius: 8px;
+        }
+        .err {
+            background: rgba(255, 71, 87, 0.12);
+            color: #ff6b81;
+            border: 1px solid rgba(255, 71, 87, 0.4);
+            padding: 10px 12px;
+            border-radius: 8px;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+        .back-link { display: block; text-align: center; margin-top: 15px; color: #adb5bd; text-decoration: none; font-size: 14px; }
     </style>
 </head>
 <body>
-    <div class="form-card">
-        <h3>Edit @<?= htmlspecialchars($user['username']) ?></h3>
+    <div class="card form-card">
+        <h3 style="margin-top:0;">Edit @<?= e($user['username']) ?></h3>
+
+        <?php if ($error !== ''): ?>
+            <div class="err"><?= e($error) ?></div>
+        <?php endif; ?>
 
         <form method="POST">
-            <label>Nama Lengkap</label>
-            <input type="text" name="nama" value="<?= htmlspecialchars($user['nama']) ?>" required>
-            
-            <label>Status</label>
-            <select name="status">
-                <option value="online" <?= $user['status'] == 'online' ? 'selected' : '' ?>>Online</option>
-                <option value="offline" <?= $user['status'] == 'offline' ? 'selected' : '' ?>>Offline</option>
+            <label for="nama">Nama Lengkap</label>
+            <input id="nama" type="text" name="nama" value="<?= e($user['nama']) ?>" required>
+
+            <label for="status">Status</label>
+            <select id="status" name="status">
+                <option value="online" <?= ($user['status'] ?? '') === 'online' ? 'selected' : '' ?>>Online</option>
+                <option value="offline" <?= ($user['status'] ?? '') === 'offline' ? 'selected' : '' ?>>Offline</option>
             </select>
-            
-            <button type="submit" name="update">Simpan Perubahan</button>
-            <a href="list.php">Batal</a>
+
+            <button type="submit" name="update" class="btn btn-primary" style="width:100%; margin-top:20px;">Simpan Perubahan</button>
+            <a href="list.php" class="back-link">Batal</a>
         </form>
     </div>
 </body>

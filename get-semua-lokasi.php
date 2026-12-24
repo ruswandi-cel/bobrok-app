@@ -1,20 +1,18 @@
 <?php
-include '../../includes/db.php';
-header('Content-Type: application/json');
+require_once __DIR__ . '/db.php';
+header('Content-Type: application/json; charset=utf-8');
 
 try {
-
-    // Ambil semua anggota yang punya lokasi
     $query = $conn->query("
-        SELECT 
-            id, 
-            nama, 
-            no_urut, 
-            latitude, 
-            longitude, 
+        SELECT
+            id,
+            nama,
+            no_urut,
+            latitude,
+            longitude,
             terakhir_online
-        FROM anggota 
-        WHERE latitude IS NOT NULL 
+        FROM anggota
+        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
         ORDER BY no_urut ASC
     ");
 
@@ -25,59 +23,50 @@ try {
     $latestTime = 0;
 
     foreach ($data as $row) {
-
-        // ========================
-        // STATUS ONLINE (<= 10 detik)
-        // ========================
         $isOnline = false;
-        if ($row['terakhir_online']) {
-            $last = strtotime($row['terakhir_online']);
-            if (time() - $last <= 10) {
+        $lastTime = !empty($row['terakhir_online']) ? strtotime($row['terakhir_online']) : false;
+
+        if ($lastTime !== false) {
+            if ((time() - $lastTime) <= 15) {
                 $isOnline = true;
             }
-        }
-
-        // ========================
-        // DETEKSI LEADER (paling update)
-        // ========================
-        if ($row['terakhir_online']) {
-            $time = strtotime($row['terakhir_online']);
-            if ($time > $latestTime) {
-                $latestTime = $time;
+            if ($lastTime > $latestTime) {
+                $latestTime = $lastTime;
                 $leader = $row['id'];
             }
         }
 
         $result[] = [
-            "id" => $row['id'],
-            "nama" => $row['nama'],
-            "no_urut" => $row['no_urut'],
-            "latitude" => (float)$row['latitude'],
-            "longitude" => (float)$row['longitude'],
-            "online" => $isOnline,
-            "is_leader" => false // nanti diupdate
+            'id' => (int)$row['id'],
+            'nama' => $row['nama'],
+            'no_urut' => (int)$row['no_urut'],
+            'latitude' => (float)$row['latitude'],
+            'longitude' => (float)$row['longitude'],
+            'terakhir_online' => $row['terakhir_online'],
+            'online' => $isOnline,
+            'is_leader' => false,
         ];
     }
 
-    // ========================
-    // SET LEADER
-    // ========================
-    foreach ($result as &$r) {
-        if ($r['id'] == $leader) {
-            $r['is_leader'] = true;
+    if ($leader !== null) {
+        foreach ($result as &$r) {
+            if ($r['id'] === (int)$leader) {
+                $r['is_leader'] = true;
+            }
         }
+        unset($r);
     }
 
     echo json_encode([
-        "status" => "success",
-        "total" => count($result),
-        "data" => $result
+        'status' => 'success',
+        'total' => count($result),
+        'data' => $result,
     ]);
-
-} catch (PDOException $e) {
-
+} catch (PDOException $ex) {
+    error_log('get-semua-lokasi.php error: ' . $ex->getMessage());
+    http_response_code(500);
     echo json_encode([
-        "status" => "error",
-        "message" => $e->getMessage()
+        'status' => 'error',
+        'message' => 'Gagal memuat data lokasi',
     ]);
 }

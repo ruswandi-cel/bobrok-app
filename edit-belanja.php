@@ -1,19 +1,15 @@
 <?php
-include '../../includes/db.php';
+require_once __DIR__ . '/auth.php';
+cekLogin();
+require_once __DIR__ . '/db.php';
 
-// ==========================
-// VALIDASI ID
-// ==========================
 if (!isset($_GET['id']) || !is_numeric($_GET['id'])) {
-    header("Location: input-belanja.php");
+    header('Location: input-belanja.php');
     exit;
 }
 
-$id_edit = (int) $_GET['id'];
+$id_edit = (int)$_GET['id'];
 
-// ==========================
-// AMBIL DATA LAMA
-// ==========================
 $st = $conn->prepare("SELECT * FROM belanja WHERE id_belanja = ?");
 $st->execute([$id_edit]);
 $data = $st->fetch(PDO::FETCH_ASSOC);
@@ -23,83 +19,51 @@ if (!$data) {
     exit;
 }
 
-// ==========================
-// PROSES UPDATE
-// ==========================
+$error = '';
 if (isset($_POST['update'])) {
+    $ket = trim((string)($_POST['keterangan'] ?? ''));
+    $nom = isset($_POST['nominal']) && is_numeric($_POST['nominal']) ? (int)$_POST['nominal'] : 0;
 
-    $ket = trim($_POST['keterangan']);
-    $nom = (int) $_POST['nominal'];
-
-    if ($ket == "" || $nom <= 0) {
-        echo "<script>alert('Input tidak valid!');</script>";
+    if ($ket === '' || $nom <= 0) {
+        $error = 'Keterangan wajib diisi dan nominal harus lebih dari 0!';
     } else {
-
-        $upd = $conn->prepare("
-            UPDATE belanja 
-            SET keterangan = ?, nominal = ? 
-            WHERE id_belanja = ?
-        ");
-
-        if ($upd->execute([$ket, $nom, $id_edit])) {
-            echo "<script>
-                alert('Data Berhasil Diperbarui!');
-                window.location='input-belanja.php';
-            </script>";
-        } else {
-            echo "<script>alert('Gagal memperbarui data!');</script>";
+        try {
+            $upd = $conn->prepare("UPDATE belanja SET keterangan = ?, nominal = ? WHERE id_belanja = ?");
+            $upd->execute([$ket, $nom, $id_edit]);
+            echo "<script>alert('Data berhasil diperbarui!'); window.location='input-belanja.php';</script>";
+            exit;
+        } catch (PDOException $ex) {
+            error_log('edit-belanja.php error: ' . $ex->getMessage());
+            $error = 'Gagal memperbarui data!';
         }
     }
 }
 ?>
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Edit Belanja - BOBROK HUB</title>
-
+<link rel="stylesheet" href="style.css">
 <style>
 body {
-    font-family: 'Segoe UI', sans-serif;
-    background: #0b0e11;
-    color: #fff;
     display: flex;
     justify-content: center;
     align-items: center;
-    height: 100vh;
-    margin: 0;
+    min-height: 100vh;
+    padding: 20px;
 }
-
-/* CARD */
-.card {
-    background: #15191d;
-    padding: 30px;
-    border-radius: 16px;
+.card-edit {
     width: 100%;
     max-width: 400px;
     border-top: 5px solid #ffc107;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
 }
-
-h2 {
-    margin-bottom: 20px;
-    color: #ffc107;
-    text-align: center;
-}
-
-/* FORM */
-label {
-    font-size: 12px;
-    color: #adb5bd;
-    display: block;
-    margin-top: 10px;
-}
-
+h2 { margin: 0 0 20px 0; color: #ffc107; text-align: center; }
+label { font-size: 12px; color: #adb5bd; display: block; margin-top: 10px; }
 input {
     width: 100%;
-    padding: 14px;
+    padding: 12px;
     margin-top: 5px;
     background: #0b0e11;
     border: 1px solid #2c3136;
@@ -107,73 +71,50 @@ input {
     border-radius: 8px;
     font-size: 15px;
 }
-
-input:focus {
-    border-color: #ffc107;
-    outline: none;
-}
-
-/* BUTTON */
-button {
+input:focus { border-color: #ffc107; outline: none; }
+.btn-save {
     width: 100%;
-    padding: 15px;
+    padding: 14px;
     background: #ffc107;
     border: none;
     color: #000;
     border-radius: 8px;
     cursor: pointer;
     font-weight: bold;
-    font-size: 16px;
-    margin-top: 25px;
-    transition: 0.3s;
+    font-size: 15px;
+    margin-top: 22px;
 }
-
-button:hover {
-    background: #ffca2c;
-    transform: translateY(-2px);
-}
-
-/* BACK */
-.back-link {
-    display: block;
-    text-align: center;
-    margin-top: 15px;
-    color: #6c757d;
-    text-decoration: none;
+.btn-save:hover { background: #ffca2c; }
+.err {
+    background: rgba(255, 71, 87, 0.12);
+    color: #ff6b81;
+    border: 1px solid rgba(255, 71, 87, 0.4);
+    padding: 10px 12px;
+    border-radius: 8px;
     font-size: 13px;
+    margin-bottom: 12px;
 }
+.back-link { display: block; text-align: center; margin-top: 15px; color: #adb5bd; text-decoration: none; font-size: 13px; }
 </style>
 </head>
-
 <body>
 
-<div class="card">
+<div class="card card-edit">
     <h2>✏️ Edit Pengeluaran</h2>
 
+    <?php if ($error !== ''): ?>
+        <div class="err"><?= e($error) ?></div>
+    <?php endif; ?>
+
     <form method="POST">
-        <label>KETERANGAN</label>
-        <input 
-            type="text" 
-            name="keterangan" 
-            value="<?= htmlspecialchars($data['keterangan']) ?>" 
-            required
-        >
+        <label for="keterangan">KETERANGAN</label>
+        <input id="keterangan" type="text" name="keterangan" value="<?= e($data['keterangan']) ?>" required>
 
-        <label>NOMINAL (Rp)</label>
-        <input 
-            type="number" 
-            name="nominal" 
-            value="<?= (int)$data['nominal'] ?>" 
-            required
-        >
+        <label for="nominal">NOMINAL (Rp)</label>
+        <input id="nominal" type="number" name="nominal" value="<?= (int)$data['nominal'] ?>" min="1" step="1" required>
 
-        <button type="submit" name="update">
-            💾 SIMPAN PERUBAHAN
-        </button>
-
-        <a href="input-belanja.php" class="back-link">
-            ← Batal & Kembali
-        </a>
+        <button type="submit" name="update" class="btn-save">💾 SIMPAN PERUBAHAN</button>
+        <a href="input-belanja.php" class="back-link">← Batal &amp; Kembali</a>
     </form>
 </div>
 
