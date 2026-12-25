@@ -1091,10 +1091,28 @@ let pickPreviewMarker = null;
 let hasInitialFit = false;
 let pickMode = false;
 
+const GPS_GOOD_ACCURACY_M = 35;      // <= 35m: GPS akurat
+const GPS_ACCEPT_ACCURACY_M = 80;    // <= 80m: akurasi cukup layak
+const GPS_WARMUP_MS = 6000;          // tunggu maks 6 detik saat aktivasi agar GPS mengunci lebih tajam
+const GPS_STALE_LOCK_MS = 20000;     // setelah 20 detik tanpa lock tajam, izinkan update fallback
+const SEND_INTERVAL_MS = 3000;       // jeda minimal kirim koordinat normal
+
 let watchId = null;
 let heartbeatTimer = null;
 let lastSendAt = 0;
+let lastSentAccuracy = Infinity;
 let myLastPos = null;
+let myLastPosAt = 0;
+let warmupBestPos = null;
+let warmupTimer = null;
+let warmupExpired = false;
+let pendingCoords = null;
+let trailingSendTimer = null;
+let lastSendCompletedAt = 0;
+let centerOnNextLock = false;
+let hasRefinedCenter = false;
+let hasNotifiedLowAcc = false;
+let isRadarActive = false;
 let wakeLock = null;
 
 // ===== HELPERS =====
@@ -1265,7 +1283,7 @@ function makeMemberPopupHtml(user, jarakText) {
 }
 
 function updateRadar() {
-    fetch('get-semua-lokasi.php')
+    fetch('get-semua-lokasi.php', { cache: 'no-store' })
         .then(res => {
             if (!res.ok) throw new Error('HTTP ' + res.status);
             return res.json();
@@ -1360,7 +1378,11 @@ function updateRadar() {
 
                 if (hasCoords) {
                     activeIds.add(String(user.id));
-                    const pos = [user.latitude, user.longitude];
+                    const useLocalFresh = (user.id === CURRENT_USER_ID && isRadarActive && myLastPos && lastSendCompletedAt < myLastPosAt);
+                    const pos = useLocalFresh ? [myLastPos.latitude, myLastPos.longitude] : [user.latitude, user.longitude];
+                    const accVal = useLocalFresh
+                        ? (Number.isFinite(getAccuracyValue(myLastPos)) ? getAccuracyValue(myLastPos) : null)
+                        : (user.akurasi !== null ? Number(user.akurasi) : null);
                     const icon = makeMemberIcon(user);
                     const popupHtml = makeMemberPopupHtml(user, jarakText);
 
@@ -1372,19 +1394,24 @@ function updateRadar() {
                             .bindPopup(popupHtml);
                     }
 
-                    if (user.akurasi !== null && Number(user.akurasi) > 0 && user.signal !== 'offline') {
-                        const rad = Math.min(Number(user.akurasi), 500);
-                        const circleColor = user.is_leader ? '#00e676' : '#00e5ff';
+                    if (accVal !== null && accVal > 0 && user.signal !== 'offline') {
+                        const rad = Math.min(accVal, 2000);
+                        const isCoarse = accVal > 50;
+                        const circleColor = isCoarse ? '#ffb300' : (user.is_leader ? '#00e676' : '#00e5ff');
+                        const circleStyle = {
+                            color: circleColor,
+                            weight: isCoarse ? 1.5 : 1,
+                            dashArray: isCoarse ? '5, 5' : null,
+                            fillColor: circleColor,
+                            fillOpacity: isCoarse ? 0.06 : 0.08
+                        };
                         if (memberAccuracyCircles[user.id]) {
-                            memberAccuracyCircles[user.id].setLatLng(pos).setRadius(rad);
+                            memberAccuracyCircles[user.id].setLatLng(pos).setRadius(rad).setStyle(circleStyle);
                         } else {
                             memberAccuracyCircles[user.id] = L.circle(pos, {
                                 radius: rad,
-                                color: circleColor,
-                                weight: 1,
-                                fillColor: circleColor,
-                                fillOpacity: 0.08,
-                                interactive: false
+                                interactive: false,
+                                ...circleStyle
                             }).addTo(map);
                         }
                     } else if (memberAccuracyCircles[user.id]) {
@@ -1395,14 +1422,17 @@ function updateRadar() {
             });
 
             // Clean removed markers
+            const keepLocalId = (isRadarActive && myLastPos && lastSendCompletedAt < myLastPosAt)
+                ? String(CURRENT_USER_ID)
+                : null;
             Object.keys(memberMarkers).forEach(id => {
-                if (!activeIds.has(id)) {
+                if (!activeIds.has(id) && id !== keepLocalId) {
                     map.removeLayer(memberMarkers[id]);
                     delete memberMarkers[id];
                 }
             });
             Object.keys(memberAccuracyCircles).forEach(id => {
-                if (!activeIds.has(id)) {
+                if (!activeIds.has(id) && id !== keepLocalId) {
                     map.removeLayer(memberAccuracyCircles[id]);
                     delete memberAccuracyCircles[id];
                 }
@@ -1446,21 +1476,234 @@ function updateRadar() {
         });
 }
 
-// ===== LIVE GPS WATCH =====
-function sendLocation(coords, force = false) {
+// ===== LIVE GPS WATCH & ACCURACY FILTER =====
+function getAccuracyValue(coords) {
+    return (coords && Number.isFinite(coords.accuracy) && coords.accuracy > 0)
+        ? coords.accuracy
+        : Infinity;
+}
+
+function isValidCoords(coords) {
+    if (!coords) return false;
+    const lat = Number(coords.latitude);
+    const lng = Number(coords.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+    if (Math.abs(lat) < 0.000001 && Math.abs(lng) < 0.000001) return false;
+    return true;
+}
+
+function cloneCoords(coords) {
+    return {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracy,
+        speed: coords.speed,
+        heading: coords.heading
+    };
+}
+
+function updateMyLocalMarker(coords) {
+    if (!isValidCoords(coords)) return;
+    const pos = [coords.latitude, coords.longitude];
+    const acc = getAccuracyValue(coords);
+    const isCoarse = Number.isFinite(acc) && acc > 50;
+    const speedKmh = (coords.speed !== null && coords.speed !== undefined && Number.isFinite(coords.speed) && coords.speed >= 0)
+        ? (coords.speed * 3.6)
+        : null;
+    const heading = (coords.heading !== null && coords.heading !== undefined && Number.isFinite(coords.heading) && coords.heading >= 0 && coords.heading <= 360)
+        ? coords.heading
+        : null;
+
+    const meExisting = membersData.find(u => u.id === CURRENT_USER_ID);
+    const localUser = {
+        id: CURRENT_USER_ID,
+        nama: meExisting ? meExisting.nama : 'Saya',
+        no_urut: meExisting ? meExisting.no_urut : '?',
+        is_leader: meExisting ? Boolean(meExisting.is_leader) : isLeader,
+        signal: 'live',
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        akurasi: Number.isFinite(acc) ? acc : null,
+        kecepatan: speedKmh,
+        heading: heading,
+        detik_lalu: 0
+    };
+
+    const icon = makeMemberIcon(localUser);
+    const popupHtml = makeMemberPopupHtml(localUser, localUser.is_leader ? 'Pemimpin Rombongan' : 'Posisi Anda (Live)');
+    if (memberMarkers[CURRENT_USER_ID]) {
+        memberMarkers[CURRENT_USER_ID].setLatLng(pos).setIcon(icon).setPopupContent(popupHtml);
+    } else {
+        memberMarkers[CURRENT_USER_ID] = L.marker(pos, { icon, zIndexOffset: localUser.is_leader ? 500 : 250 })
+            .addTo(map)
+            .bindPopup(popupHtml);
+    }
+
+    if (Number.isFinite(acc) && acc > 0) {
+        const rad = Math.min(acc, 2000);
+        const circleColor = isCoarse ? '#ffb300' : (localUser.is_leader ? '#00e676' : '#00e5ff');
+        const circleStyle = {
+            color: circleColor,
+            weight: isCoarse ? 1.5 : 1,
+            dashArray: isCoarse ? '5, 5' : null,
+            fillColor: circleColor,
+            fillOpacity: isCoarse ? 0.06 : 0.08
+        };
+        if (memberAccuracyCircles[CURRENT_USER_ID]) {
+            memberAccuracyCircles[CURRENT_USER_ID].setLatLng(pos).setRadius(rad).setStyle(circleStyle);
+        } else {
+            memberAccuracyCircles[CURRENT_USER_ID] = L.circle(pos, {
+                radius: rad,
+                interactive: false,
+                ...circleStyle
+            }).addTo(map);
+        }
+    }
+}
+
+function updateTelemetry(coords, notePrefix = '') {
+    const acc = getAccuracyValue(coords);
+    const accTxt = Number.isFinite(acc) ? `±${Math.round(acc)}m` : '-';
+    const speedKmh = (coords.speed !== null && coords.speed !== undefined && Number.isFinite(coords.speed) && coords.speed >= 0)
+        ? (coords.speed * 3.6)
+        : 0;
+    const spdTxt = `${Math.round(speedKmh)} km/j`;
+
+    let badge = '🛰️ LIVE';
+    if (Number.isFinite(acc)) {
+        if (acc <= GPS_GOOD_ACCURACY_M) badge = '🎯 LIVE';
+        else if (acc > GPS_ACCEPT_ACCURACY_M) badge = '⚠️ LIVE (Kurang akurat)';
+    }
+    const suffix = notePrefix ? ` • ${notePrefix}` : '';
+    document.getElementById('gps-telemetry').textContent = `${badge} • Akurasi ${accTxt} • ${spdTxt}${suffix}`;
+}
+
+function centerMapOnCoords(coords) {
+    const acc = getAccuracyValue(coords);
+    const targetZoom = acc <= GPS_GOOD_ACCURACY_M ? 17 : (acc <= GPS_ACCEPT_ACCURACY_M ? 16 : 15);
+    map.setView([coords.latitude, coords.longitude], targetZoom, { animate: true });
+}
+
+function acceptGpsFix(coords, options = {}) {
+    const { isWarmupFallback = false, improvedFromCoarse = false } = options;
+    const btn = document.getElementById('radarBtn');
+    const acc = getAccuracyValue(coords);
+
+    myLastPos = cloneCoords(coords);
+    myLastPosAt = Date.now();
+
+    btn.innerHTML = acc <= GPS_ACCEPT_ACCURACY_M ? '🛰️ RADAR LIVE AKTIF' : '⚠️ GPS AKURASI RENDAH';
+    btn.classList.add('active');
+
+    updateMyLocalMarker(myLastPos);
+
+    if (centerOnNextLock) {
+        centerMapOnCoords(myLastPos);
+        centerOnNextLock = false;
+        if (acc <= GPS_GOOD_ACCURACY_M) {
+            hasRefinedCenter = true;
+            showToast(`🎯 GPS akurat terkunci (±${Math.round(acc)}m)!`);
+        } else if (isWarmupFallback && !hasNotifiedLowAcc && acc > GPS_ACCEPT_ACCURACY_M) {
+            hasNotifiedLowAcc = true;
+            showToast(`Akurasi lokasi rendah (±${Math.round(acc)}m). Aktifkan Akurasi Tinggi / pindah ke area terbuka.`, 'err');
+        }
+    } else if (improvedFromCoarse && !hasRefinedCenter) {
+        hasRefinedCenter = true;
+        centerMapOnCoords(myLastPos);
+        showToast(`🎯 GPS berhasil dipertajam (±${Math.round(acc)}m)!`);
+    }
+
+    const significantlyBetter = acc < lastSentAccuracy * 0.75
+        || (lastSentAccuracy > GPS_GOOD_ACCURACY_M && acc <= GPS_GOOD_ACCURACY_M);
+    sendLocation(myLastPos, isWarmupFallback || significantlyBetter);
+}
+
+function handleIncomingGpsFix(pos) {
+    if (!isRadarActive || !pos || !isValidCoords(pos.coords)) return;
+
+    const coords = cloneCoords(pos.coords);
+    const acc = getAccuracyValue(coords);
     const now = Date.now();
-    if (!force && (now - lastSendAt) < 3000) return;
+
+    // Fase warm-up saat radar baru diaktifkan: hindari langsung mengunci titik kasar Wi-Fi/Cell
+    if (myLastPos === null) {
+        if (acc <= GPS_GOOD_ACCURACY_M || warmupExpired) {
+            if (warmupTimer !== null) {
+                clearTimeout(warmupTimer);
+                warmupTimer = null;
+            }
+            warmupBestPos = null;
+            acceptGpsFix(coords, { isWarmupFallback: warmupExpired && acc > GPS_GOOD_ACCURACY_M });
+            return;
+        }
+
+        if (!warmupBestPos || acc <= getAccuracyValue(warmupBestPos)) {
+            warmupBestPos = coords;
+        }
+        const bestAcc = getAccuracyValue(warmupBestPos);
+        const accTxt = Number.isFinite(bestAcc) ? `±${Math.round(bestAcc)}m` : '...';
+        document.getElementById('gps-telemetry').textContent = `🛰️ Mempertajam sinyal GPS (${accTxt})... tunggu sebentar`;
+        document.getElementById('radarBtn').innerHTML = '🛰️ MENGUNCI GPS...';
+        return;
+    }
+
+    // Setelah sudah punya lock sebelumnya: tolak lonjakan sinyal kasar agar pin tidak melompat
+    const prevAcc = getAccuracyValue(myLastPos);
+    const lockAgeMs = now - myLastPosAt;
+    const isSharpPrev = prevAcc <= GPS_GOOD_ACCURACY_M;
+    const isCoarseBounce = acc > GPS_ACCEPT_ACCURACY_M && isSharpPrev && lockAgeMs < GPS_STALE_LOCK_MS;
+    const isMuchWorse = Number.isFinite(prevAcc) && acc > prevAcc * 2.0 && acc > 50 && lockAgeMs < GPS_STALE_LOCK_MS;
+
+    if (isCoarseBounce || isMuchWorse) {
+        updateTelemetry(myLastPos, `sinyal lemah ±${Math.round(acc)}m diabaikan`);
+        return;
+    }
+
+    const improvedFromCoarse = prevAcc > GPS_GOOD_ACCURACY_M && acc <= GPS_GOOD_ACCURACY_M;
+    acceptGpsFix(coords, { improvedFromCoarse });
+}
+
+function sendLocation(coords, force = false) {
+    if (!isValidCoords(coords)) return;
+
+    const now = Date.now();
+    const elapsed = now - lastSendAt;
+    if (!force && elapsed < SEND_INTERVAL_MS) {
+        // Simpan koordinat terbaik/terbaru agar tidak hilang karena throttle
+        if (!pendingCoords || getAccuracyValue(coords) <= getAccuracyValue(pendingCoords) * 1.2) {
+            pendingCoords = cloneCoords(coords);
+        }
+        if (trailingSendTimer === null) {
+            trailingSendTimer = setTimeout(() => {
+                trailingSendTimer = null;
+                if (isRadarActive && pendingCoords) {
+                    const next = pendingCoords;
+                    pendingCoords = null;
+                    sendLocation(next, true);
+                }
+            }, SEND_INTERVAL_MS - elapsed);
+        }
+        return;
+    }
+
+    if (trailingSendTimer !== null) {
+        clearTimeout(trailingSendTimer);
+        trailingSendTimer = null;
+    }
+    pendingCoords = null;
     lastSendAt = now;
 
-    const speedKmh = (coords.speed !== null && coords.speed !== undefined && !Number.isNaN(coords.speed) && coords.speed >= 0)
+    const acc = getAccuracyValue(coords);
+    lastSentAccuracy = acc;
+
+    const speedKmh = (coords.speed !== null && coords.speed !== undefined && Number.isFinite(coords.speed) && coords.speed >= 0)
         ? (coords.speed * 3.6)
         : '';
-    const heading = (coords.heading !== null && coords.heading !== undefined && !Number.isNaN(coords.heading))
+    const heading = (coords.heading !== null && coords.heading !== undefined && Number.isFinite(coords.heading) && coords.heading >= 0 && coords.heading <= 360)
         ? coords.heading
         : '';
-    const accuracy = (coords.accuracy !== null && coords.accuracy !== undefined && !Number.isNaN(coords.accuracy))
-        ? coords.accuracy
-        : '';
+    const accuracy = Number.isFinite(acc) ? acc : '';
 
     const fd = new FormData();
     fd.append('id_anggota', CURRENT_USER_ID);
@@ -1470,13 +1713,14 @@ function sendLocation(coords, force = false) {
     if (speedKmh !== '') fd.append('kecepatan', speedKmh.toFixed(1));
     if (heading !== '') fd.append('heading', heading.toFixed(1));
 
-    const accTxt = accuracy !== '' ? `±${Math.round(accuracy)}m` : '-';
-    const spdTxt = speedKmh !== '' ? `${Math.round(speedKmh)} km/j` : '0 km/j';
-    document.getElementById('gps-telemetry').textContent = `🛰️ LIVE • Akurasi ${accTxt} • ${spdTxt}`;
+    updateTelemetry(coords);
 
     fetch('update-lokasi.php', { method: 'POST', body: fd })
         .then(r => r.json())
-        .then(() => updateRadar())
+        .then(() => {
+            lastSendCompletedAt = Date.now();
+            updateRadar();
+        })
         .catch(() => {
             document.getElementById('gps-telemetry').textContent = '⚠️ Sinyal lemah, gagal kirim koordinat';
         });
@@ -1491,15 +1735,34 @@ function toggleRadar() {
             return;
         }
 
-        document.getElementById('gps-telemetry').textContent = '🛰️ Mengunci sinyal GPS...';
+        isRadarActive = true;
+        myLastPos = null;
+        myLastPosAt = 0;
+        lastSentAccuracy = Infinity;
+        lastSendCompletedAt = 0;
+        warmupBestPos = null;
+        warmupExpired = false;
+        pendingCoords = null;
+        centerOnNextLock = true;
+        hasRefinedCenter = false;
+        hasNotifiedLowAcc = false;
+
+        btn.innerHTML = '🛰️ MENGUNCI GPS...';
+        document.getElementById('gps-telemetry').textContent = '🛰️ Mengunci sinyal GPS akurat...';
+
+        // Batas tunggu warm-up: jika sinyal belum tajam (mis. di dalam ruangan / PC), pakai titik terbaik sementara
+        warmupTimer = setTimeout(() => {
+            warmupTimer = null;
+            warmupExpired = true;
+            if (isRadarActive && myLastPos === null && warmupBestPos) {
+                const best = warmupBestPos;
+                warmupBestPos = null;
+                acceptGpsFix(best, { isWarmupFallback: true });
+            }
+        }, GPS_WARMUP_MS);
 
         watchId = navigator.geolocation.watchPosition(
-            pos => {
-                myLastPos = pos.coords;
-                btn.innerHTML = '🛰️ RADAR LIVE AKTIF';
-                btn.classList.add('active');
-                sendLocation(pos.coords, false);
-            },
+            handleIncomingGpsFix,
             err => {
                 let msg = 'Gagal membaca GPS';
                 if (err.code === 1) {
@@ -1515,19 +1778,19 @@ function toggleRadar() {
             },
             {
                 enableHighAccuracy: true,
-                maximumAge: 1000,
-                timeout: 15000
+                maximumAge: 0,
+                timeout: 20000
             }
         );
 
         // Heartbeat tiap 10 detik walau sedang diam di titik rest/lampu merah
         heartbeatTimer = setInterval(() => {
-            if (myLastPos) {
+            if (isRadarActive && myLastPos && (Date.now() - lastSendAt) >= 9500) {
                 sendLocation(myLastPos, true);
             }
         }, 10000);
 
-        showToast('Radar live diaktifkan! Posisi dikirim real-time.');
+        showToast('Radar live diaktifkan! Mengunci posisi GPS akurat...');
     } else {
         stopRadar();
         showToast('Radar live dimatikan.');
@@ -1536,6 +1799,20 @@ function toggleRadar() {
 
 function stopRadar() {
     const btn = document.getElementById('radarBtn');
+    isRadarActive = false;
+    centerOnNextLock = false;
+    hasRefinedCenter = false;
+    warmupBestPos = null;
+    warmupExpired = false;
+    pendingCoords = null;
+    if (warmupTimer !== null) {
+        clearTimeout(warmupTimer);
+        warmupTimer = null;
+    }
+    if (trailingSendTimer !== null) {
+        clearTimeout(trailingSendTimer);
+        trailingSendTimer = null;
+    }
     if (watchId !== null) {
         navigator.geolocation.clearWatch(watchId);
         watchId = null;
@@ -1598,7 +1875,8 @@ function fitAllOnMap() {
 
 function focusMe() {
     if (myLastPos) {
-        map.setView([myLastPos.latitude, myLastPos.longitude], 16, { animate: true });
+        centerMapOnCoords(myLastPos);
+        if (memberMarkers[CURRENT_USER_ID]) memberMarkers[CURRENT_USER_ID].openPopup();
         return;
     }
     const me = membersData.find(u => u.id === CURRENT_USER_ID && u.has_lokasi);
@@ -1824,7 +2102,7 @@ function togglePickMode(forceState) {
 }
 
 function openRestAtMyLocation() {
-    if (myLastPos) {
+    if (myLastPos && getAccuracyValue(myLastPos) <= GPS_ACCEPT_ACCURACY_M && (Date.now() - myLastPosAt) < 15000) {
         openRestModal({ lat: myLastPos.latitude, lng: myLastPos.longitude });
         return;
     }
@@ -1832,16 +2110,27 @@ function openRestAtMyLocation() {
         showToast('Browser tidak mendukung GPS.', 'err');
         return;
     }
-    showToast('Mengambil lokasi GPS Anda...');
+    showToast('Mengambil lokasi GPS terbaru Anda...');
     navigator.geolocation.getCurrentPosition(
         pos => {
-            myLastPos = pos.coords;
+            if (!isValidCoords(pos.coords)) {
+                showToast('Koordinat GPS tidak valid. Gunakan "Pilih di Peta".', 'err');
+                return;
+            }
+            const acc = getAccuracyValue(pos.coords);
+            if (acc > GPS_ACCEPT_ACCURACY_M) {
+                showToast(`Akurasi GPS rendah (±${Math.round(acc)}m). Cek kembali posisi titik di peta.`, 'err');
+            }
+            if (!myLastPos || acc <= getAccuracyValue(myLastPos)) {
+                myLastPos = cloneCoords(pos.coords);
+                myLastPosAt = Date.now();
+            }
             openRestModal({ lat: pos.coords.latitude, lng: pos.coords.longitude });
         },
         () => {
             showToast('GPS gagal dibaca. Gunakan "Pilih di Peta".', 'err');
         },
-        { enableHighAccuracy: true, timeout: 10000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
     );
 }
 
