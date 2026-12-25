@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS `anggota` (
   `nama` VARCHAR(100) NOT NULL,
   `username` VARCHAR(50) NOT NULL,
   `password_hash` VARCHAR(255) DEFAULT NULL,
+  `foto_profil` VARCHAR(255) DEFAULT NULL,
   `status` ENUM('online', 'offline') NOT NULL DEFAULT 'offline',
   `role` ENUM('leader', 'member') NOT NULL DEFAULT 'member',
   `no_urut` INT UNSIGNED NOT NULL DEFAULT 1,

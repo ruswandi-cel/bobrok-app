@@ -4,6 +4,7 @@ require_once __DIR__ . '/db.php';
 $currentUserId = currentUserId();
 $currentUserName = currentUserName();
 $userIsLeader = isLeader($conn, $currentUserId);
+$currentUserAvatar = getFotoProfilUrl(getMemberFotoProfil($conn, $currentUserId));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -282,7 +283,10 @@ $userIsLeader = isLeader($conn, $currentUserId);
             </a>
             <?php require __DIR__ . '/topbar-nav.php'; ?>
             <div class="topbar-actions" style="display:flex; align-items:center; gap:10px;">
-                <span style="font-size:12px; color:#adb5bd;">Halo, <strong style="color:#fff;"><?= e($currentUserName) ?></strong></span>
+                <a href="profil.php" title="Ganti foto profil radar" style="display:inline-flex; align-items:center; gap:6px; text-decoration:none; font-size:12px; color:#adb5bd;">
+                    <img src="<?= e($currentUserAvatar) ?>" alt="<?= e($currentUserName) ?>" onerror="this.onerror=null;this.src='logo.png';" style="width:26px; height:26px; border-radius:50%; object-fit:cover; border:1.5px solid #00e5ff; background:#060709;">
+                    <span>Halo, <strong style="color:#fff;"><?= e($currentUserName) ?></strong></span>
+                </a>
                 <a href="logout.php" style="color:#ff8fa3; text-decoration:none; font-size:11px; font-weight:700; padding:4px 9px; border:1px solid rgba(255,46,76,0.4); border-radius:6px; background:rgba(255,46,76,0.08);">Keluar</a>
             </div>
         </div>
@@ -366,6 +370,7 @@ $userIsLeader = isLeader($conn, $currentUserId);
                     <a href="input-belanja.php" class="admin-link">🛒 Input Belanja</a>
                     <a href="checklist.php" class="admin-link">🎒 Checklist Logistik</a>
                     <a href="list.php" class="admin-link">👥 Daftar Anggota</a>
+                    <a href="profil.php" class="admin-link">🪪 Foto Profil Radar</a>
                     <a href="upload-foto.php" class="admin-link">📸 Upload Foto</a>
                     <a href="tutup-trip.php" class="admin-link danger">🔒 Tutup Trip Aktif</a>
                 </div>

@@ -5,6 +5,7 @@ require_once __DIR__ . '/db.php';
 $currentUserId = currentUserId();
 $currentUserName = currentUserName();
 $userIsLeader = isLeader($conn, $currentUserId);
+$currentUserAvatar = getFotoProfilUrl(getMemberFotoProfil($conn, $currentUserId));
 $trip = getActiveTrip($conn);
 ?>
 <!DOCTYPE html>
@@ -234,29 +235,52 @@ button, input, select, textarea { font-family: inherit; }
 .member-card.no-gps { opacity: 0.72; cursor: default; }
 
 .avatar-badge {
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
-    background: #232a35;
+    background: #141922;
     border: 2px solid var(--dim);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-display);
-    font-weight: 700;
-    font-size: 13px;
-    color: #fff;
     flex-shrink: 0;
     position: relative;
 }
-.avatar-badge.live { border-color: var(--success); background: rgba(0, 149, 255, 0.25); }
-.avatar-badge.stale { border-color: var(--warning); background: rgba(255, 179, 0, 0.2); }
-.avatar-badge.leader {
-    background: var(--success);
-    color: #06150d;
-    border-color: #fff;
-    box-shadow: 0 0 12px rgba(0, 230, 118, 0.5);
+.avatar-badge img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
 }
+.avatar-badge.live { border-color: var(--success); box-shadow: 0 0 8px rgba(0, 230, 118, 0.25); }
+.avatar-badge.stale { border-color: var(--warning); }
+.avatar-badge.leader {
+    border-color: var(--success);
+    box-shadow: 0 0 12px rgba(0, 230, 118, 0.55);
+}
+.avatar-num-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 3px;
+    border-radius: 999px;
+    background: #334155;
+    color: #fff;
+    border: 1.5px solid #0e1116;
+    font-family: var(--font-display);
+    font-size: 9px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+.avatar-badge.leader .avatar-num-badge { background: var(--success); color: #06150d; }
+.avatar-badge.live .avatar-num-badge { background: var(--accent); color: #fff; }
+.avatar-badge.stale .avatar-num-badge { background: var(--warning); color: #1a1200; }
 
 .member-info { flex: 1; min-width: 0; }
 .member-top {
@@ -621,26 +645,73 @@ button, input, select, textarea { font-family: inherit; }
 .member-pin {
     border-radius: 50%;
     border: 2.5px solid #fff;
+    background: #0c1118;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--font-display);
-    font-weight: 700;
-    color: #061018;
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
 }
-.member-pin.offline { opacity: 0.62; color: #fff; }
+.member-pin img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.member-pin.leader {
+    box-shadow: 0 0 16px rgba(0, 230, 118, 0.65), 0 4px 14px rgba(0, 0, 0, 0.75);
+}
+.member-pin.offline {
+    opacity: 0.62;
+    filter: grayscale(65%);
+}
+.pin-num-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    border-radius: 999px;
+    border: 1.5px solid #080b10;
+    color: #061018;
+    font-family: var(--font-display);
+    font-size: 9.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.pin-num-badge.offline { color: #f8fafc; }
 .heading-arrow {
     position: absolute;
-    top: -8px;
+    top: -9px;
     left: 50%;
     width: 0;
     height: 0;
     border-left: 5px solid transparent;
     border-right: 5px solid transparent;
     border-bottom: 9px solid #fff;
-    transform-origin: 50% 24px;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
 }
+.popup-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 6px;
+}
+.popup-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--cyan);
+    background: #060709;
+    flex-shrink: 0;
+}
+.popup-avatar.leader { border-color: var(--success); }
 
 .rest-pin {
     padding: 3px 7px;
@@ -904,6 +975,7 @@ button, input, select, textarea { font-family: inherit; }
                 <?php if ($userIsLeader): ?>
                     <span class="mini-tag leader">LEADER</span>
                 <?php endif; ?>
+                <a href="profil.php" class="back-btn" title="Upload foto profil radar">📷 Foto</a>
                 <a href="index.php" class="back-btn">← Home</a>
                 <a href="logout.php" class="back-btn" style="color:#ff8fa3; border-color:rgba(255,46,76,0.35);" title="Keluar / ganti akun">Keluar</a>
             </div>
@@ -1075,6 +1147,7 @@ button, input, select, textarea { font-family: inherit; }
 <script>
 const CURRENT_USER_ID = <?= (int)$currentUserId ?>;
 const USER_IS_LEADER = <?= $userIsLeader ? 'true' : 'false' ?>;
+const CURRENT_USER_AVATAR = <?= json_encode($currentUserAvatar, JSON_UNESCAPED_SLASHES) ?>;
 const LAG_WARN_KM = 2.0;
 
 let isLeader = USER_IS_LEADER;
@@ -1232,34 +1305,43 @@ map.on('click', (e) => {
 });
 
 // ===== MEMBER MARKERS & RADAR =====
+function getAvatarSrc(user) {
+    const raw = (user && typeof user.avatar_url === 'string') ? user.avatar_url.trim() : '';
+    return raw !== '' ? raw : 'logo.png';
+}
+
 function makeMemberIcon(user) {
     const leaderFlag = Boolean(user.is_leader);
-    const size = leaderFlag ? 38 : 30;
-    let bg = '#00aaff';
-    let extraClass = '';
+    const size = leaderFlag ? 44 : 38;
+    let ringColor = '#00e5ff';
+    let extraClass = leaderFlag ? 'leader' : '';
 
     if (leaderFlag) {
-        bg = '#00e676';
+        ringColor = '#00e676';
     } else if (user.signal === 'stale') {
-        bg = '#ffb300';
+        ringColor = '#ffb300';
     } else if (user.signal === 'offline') {
-        bg = '#475569';
+        ringColor = '#475569';
         extraClass = 'offline';
     }
 
     const showArrow = user.heading !== null && user.kecepatan !== null && Number(user.kecepatan) >= 3 && user.signal !== 'offline';
-    const originY = (size / 2) + 8;
+    const originY = (size / 2) + 9;
     const arrowHtml = showArrow
-        ? `<div class="heading-arrow" style="transform:translateX(-50%) rotate(${Number(user.heading)}deg); transform-origin:50% ${originY}px;"></div>`
+        ? `<div class="heading-arrow" style="border-bottom-color:${ringColor}; transform:translateX(-50%) rotate(${Number(user.heading)}deg); transform-origin:50% ${originY}px;"></div>`
         : '';
 
     const label = leaderFlag ? '★' + escapeHtml(user.no_urut ?? '1') : escapeHtml(user.no_urut ?? '?');
+    const avatarSrc = escapeHtml(getAvatarSrc(user));
 
     return L.divIcon({
         className: 'custom-member-icon',
         html: `<div class="member-pin-wrap" style="width:${size}px;height:${size}px;">
                 ${arrowHtml}
-                <div class="member-pin ${extraClass}" style="width:${size}px;height:${size}px;background:${bg};font-size:${leaderFlag ? 11 : 12}px;">${label}</div>
+                <div class="member-pin ${extraClass}" style="width:${size}px;height:${size}px;border-color:${ringColor};">
+                    <img src="${avatarSrc}" alt="${escapeHtml(user.nama ?? 'Anggota')}" onerror="this.onerror=null;this.src='logo.png';">
+                </div>
+                <span class="pin-num-badge ${user.signal === 'offline' ? 'offline' : ''}" style="background:${ringColor};">${label}</span>
                </div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
@@ -1270,9 +1352,15 @@ function makeMemberPopupHtml(user, jarakText) {
     const speedText = user.kecepatan !== null ? `${Number(user.kecepatan).toFixed(0)} km/j` : '-';
     const accText = user.akurasi !== null ? `±${Math.round(Number(user.akurasi))} m` : '-';
     const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${user.latitude},${user.longitude}`;
+    const avatarSrc = escapeHtml(getAvatarSrc(user));
     return `<div class="popup-body">
-        <div class="popup-title">${user.is_leader ? '👑 ' : ''}${escapeHtml(user.nama)}</div>
-        <div>Urutan: <b>#${escapeHtml(user.no_urut)}</b> • ${user.is_leader ? '<b style="color:#00e676;">LEADER</b>' : 'Anggota'}</div>
+        <div class="popup-head">
+            <img class="popup-avatar ${user.is_leader ? 'leader' : ''}" src="${avatarSrc}" alt="${escapeHtml(user.nama)}" onerror="this.onerror=null;this.src='logo.png';">
+            <div>
+                <div class="popup-title" style="margin-bottom:1px;">${user.is_leader ? '👑 ' : ''}${escapeHtml(user.nama)}</div>
+                <div style="font-size:11.5px; color:#98a2b3;">Urutan <b>#${escapeHtml(user.no_urut)}</b> • ${user.is_leader ? '<b style="color:#00e676;">LEADER</b>' : 'Anggota'}</div>
+            </div>
+        </div>
         <div>Status: <b>${escapeHtml(user.signal.toUpperCase())}</b> (${escapeHtml(formatAgo(user.detik_lalu))})</div>
         <div>Jarak: <b>${escapeHtml(jarakText)}</b></div>
         <div>Kecepatan: <b>${escapeHtml(speedText)}</b> • Akurasi: <b>${escapeHtml(accText)}</b></div>
@@ -1356,7 +1444,10 @@ function updateRadar() {
                      data-member-id="${user.id}"
                      data-lat="${hasCoords ? user.latitude : ''}"
                      data-lng="${hasCoords ? user.longitude : ''}">
-                    <div class="avatar-badge ${badgeCls}">${escapeHtml(user.no_urut ?? '?')}</div>
+                    <div class="avatar-badge ${badgeCls}">
+                        <img src="${escapeHtml(getAvatarSrc(user))}" alt="${escapeHtml(user.nama)}" onerror="this.onerror=null;this.src='logo.png';">
+                        <span class="avatar-num-badge">${escapeHtml(user.no_urut ?? '?')}</span>
+                    </div>
                     <div class="member-info">
                         <div class="member-top">
                             <span class="member-name">${escapeHtml(user.nama)}</span>
@@ -1440,7 +1531,7 @@ function updateRadar() {
 
             let alertsHtml = '';
             if (payload.schema_outdated) {
-                alertsHtml += `<div class="schema-alert">⚠️ Database belum dimigrasi. Jalankan <b>migrate-tracking.sql</b> agar fitur role Leader, akurasi, kecepatan &amp; arah GPS aktif penuh.</div>`;
+                alertsHtml += `<div class="schema-alert">⚠️ Database belum dimigrasi penuh. Jalankan <b>migrate-tracking.sql</b> agar fitur role Leader, foto profil, akurasi, kecepatan &amp; arah GPS aktif penuh.</div>`;
             }
             if (laggingMembers.length > 0) {
                 const names = laggingMembers.map(m => `${escapeHtml(m.nama)} (${formatDistance(m.km)})`).join(', ');
@@ -1520,6 +1611,7 @@ function updateMyLocalMarker(coords) {
         id: CURRENT_USER_ID,
         nama: meExisting ? meExisting.nama : 'Saya',
         no_urut: meExisting ? meExisting.no_urut : '?',
+        avatar_url: meExisting ? getAvatarSrc(meExisting) : (CURRENT_USER_AVATAR || 'logo.png'),
         is_leader: meExisting ? Boolean(meExisting.is_leader) : isLeader,
         signal: 'live',
         latitude: coords.latitude,

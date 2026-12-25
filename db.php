@@ -36,3 +36,39 @@ if (!function_exists('e')) {
         return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
     }
 }
+
+if (!function_exists('getFotoProfilUrl')) {
+    function getFotoProfilUrl(?string $filename): string
+    {
+        $clean = trim((string)($filename ?? ''));
+        if ($clean === '' || !preg_match('/^[a-zA-Z0-9._-]+$/', $clean)) {
+            return 'logo.png';
+        }
+        $fullPath = __DIR__ . '/uploads/profil/' . $clean;
+        if (!is_file($fullPath)) {
+            return 'logo.png';
+        }
+        return 'uploads/profil/' . $clean;
+    }
+}
+
+if (!function_exists('getMemberFotoProfil')) {
+    function getMemberFotoProfil(PDO $conn, int $userId): ?string
+    {
+        if ($userId <= 0) {
+            return null;
+        }
+        try {
+            $stmt = $conn->prepare("SELECT foto_profil FROM anggota WHERE id = ? LIMIT 1");
+            $stmt->execute([$userId]);
+            $val = $stmt->fetchColumn();
+            return ($val !== false && $val !== null && $val !== '') ? (string)$val : null;
+        } catch (PDOException $ex) {
+            if ($ex->getCode() === '42S22') {
+                return null;
+            }
+            error_log('getMemberFotoProfil error: ' . $ex->getMessage());
+            return null;
+        }
+    }
+}

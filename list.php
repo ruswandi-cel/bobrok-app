@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth.php';
 cekLogin();
 require_once __DIR__ . '/db.php';
 
+$currentUserId = currentUserId();
 try {
     $query = $conn->query("SELECT * FROM anggota ORDER BY no_urut ASC, nama ASC");
     $anggota = $query->fetchAll(PDO::FETCH_ASSOC);
@@ -31,6 +32,9 @@ try {
         .role-leader { background: rgba(0, 230, 118, 0.18); color: #00e676; border: 1px solid rgba(0, 230, 118, 0.45); }
         .role-member { background: rgba(0, 149, 255, 0.14); color: #7cc4ff; border: 1px solid rgba(0, 149, 255, 0.35); }
         .btn-edit { color: #ffc107; text-decoration: none; font-weight: bold; font-size: 13px; }
+        .member-cell { display: flex; align-items: center; gap: 10px; }
+        .member-thumb { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1.5px solid rgba(0, 229, 255, 0.5); background: #060709; flex-shrink: 0; }
+        .member-thumb.leader { border-color: #00e676; }
         .empty { text-align: center; color: #6c757d; padding: 32px; }
     </style>
 </head>
@@ -43,7 +47,8 @@ try {
                 <span>👥 ANGGOTA <span style="color:#00aaff;">(<?= count($anggota) ?>)</span></span>
             </a>
             <?php require __DIR__ . '/topbar-nav.php'; ?>
-            <div class="topbar-actions">
+            <div class="topbar-actions" style="display:flex; align-items:center; gap:10px;">
+                <a href="profil.php" style="color:#00e5ff; text-decoration:none; font-size:12px; font-weight:700;">📷 Foto Saya</a>
                 <a href="index.php" style="color:#adb5bd; text-decoration:none; font-size:12px;">← Dashboard</a>
             </div>
         </div>
@@ -65,10 +70,19 @@ try {
                 <tbody>
                     <?php if (!empty($anggota)): ?>
                         <?php foreach ($anggota as $row): ?>
-                        <?php $isLeaderRow = ($row['role'] ?? '') === 'leader'; ?>
+                        <?php
+                            $isLeaderRow = ($row['role'] ?? '') === 'leader';
+                            $fotoUrl = getFotoProfilUrl($row['foto_profil'] ?? null);
+                            $isMeRow = ((int)$row['id'] === $currentUserId);
+                        ?>
                         <tr>
                             <td style="font-weight:700; color:#00e5ff;">#<?= (int)($row['no_urut'] ?? 1) ?></td>
-                            <td><strong><?= e($row['nama']) ?></strong></td>
+                            <td>
+                                <div class="member-cell">
+                                    <img src="<?= e($fotoUrl) ?>" alt="<?= e($row['nama']) ?>" class="member-thumb <?= $isLeaderRow ? 'leader' : '' ?>" onerror="this.onerror=null;this.src='logo.png';">
+                                    <strong><?= e($row['nama']) ?></strong>
+                                </div>
+                            </td>
                             <td>
                                 <span class="badge <?= $isLeaderRow ? 'role-leader' : 'role-member' ?>">
                                     <?= $isLeaderRow ? '👑 LEADER' : 'ANGGOTA' ?>
@@ -81,7 +95,12 @@ try {
                                 </span>
                             </td>
                             <td>
-                                <a href="edit.php?id=<?= (int)$row['id'] ?>" class="btn-edit">Edit</a>
+                                <div style="display:flex; gap:10px; align-items:center;">
+                                    <?php if ($isMeRow): ?>
+                                        <a href="profil.php" style="color:#00e5ff; text-decoration:none; font-weight:bold; font-size:13px;">Foto</a>
+                                    <?php endif; ?>
+                                    <a href="edit.php?id=<?= (int)$row['id'] ?>" class="btn-edit">Edit</a>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>

@@ -1,6 +1,8 @@
 # File upload pengguna
 uploads/galeri/*
 !uploads/galeri/.gitkeep
+uploads/profil/*
+!uploads/profil/.gitkeep
 
 # Konfigurasi lokal / rahasia
 .env

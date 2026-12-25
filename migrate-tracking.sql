@@ -5,6 +5,7 @@ USE `bobrok_app`;
 
 ALTER TABLE `anggota`
   ADD COLUMN IF NOT EXISTS `password_hash` VARCHAR(255) DEFAULT NULL AFTER `username`,
+  ADD COLUMN IF NOT EXISTS `foto_profil` VARCHAR(255) DEFAULT NULL AFTER `password_hash`,
   ADD COLUMN IF NOT EXISTS `role` ENUM('leader', 'member') NOT NULL DEFAULT 'member' AFTER `status`,
   ADD COLUMN IF NOT EXISTS `akurasi` DECIMAL(8, 2) DEFAULT NULL AFTER `longitude`,
   ADD COLUMN IF NOT EXISTS `kecepatan` DECIMAL(6, 2) DEFAULT NULL AFTER `akurasi`,
