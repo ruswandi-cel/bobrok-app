@@ -19,8 +19,9 @@ $namaUser = htmlspecialchars(currentUserName(), ENT_QUOTES, 'UTF-8');
                 <span>BOBROK <span style="color:#00aaff;">HUB</span></span>
             </a>
             <?php require __DIR__ . '/topbar-nav.php'; ?>
-            <div class="topbar-actions" style="font-size: 13px; color: #adb5bd;">
-                Halo, <strong style="color:#f8f9fa;"><?= $namaUser ?></strong>
+            <div class="topbar-actions" style="display:flex; align-items:center; gap:10px; font-size: 13px; color: #adb5bd;">
+                <span>Halo, <strong style="color:#f8f9fa;"><?= $namaUser ?></strong></span>
+                <a href="logout.php" style="color:#ff8fa3; text-decoration:none; font-size:11.5px; font-weight:700; padding:4px 9px; border:1px solid rgba(255,46,76,0.4); border-radius:6px; background:rgba(255,46,76,0.08);">Keluar</a>
             </div>
         </div>
     </header>

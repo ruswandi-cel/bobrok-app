@@ -2,9 +2,21 @@
 require_once __DIR__ . '/db.php';
 
 $trip = null;
+$titikRest = [];
 try {
-    $query = $conn->query("SELECT * FROM trip WHERE status = 'aktif' LIMIT 1");
+    $query = $conn->query("SELECT * FROM trip WHERE status = 'aktif' ORDER BY id_trip DESC LIMIT 1");
     $trip = $query->fetch(PDO::FETCH_ASSOC) ?: null;
+
+    if ($trip) {
+        $restStmt = $conn->prepare("
+            SELECT id_rest, urutan, nama_rest, latitude, longitude, catatan, status
+            FROM titik_rest
+            WHERE id_trip = ? OR id_trip IS NULL
+            ORDER BY urutan ASC, id_rest ASC
+        ");
+        $restStmt->execute([(int)$trip['id_trip']]);
+        $titikRest = $restStmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 } catch (PDOException $ex) {
     error_log('event.php error: ' . $ex->getMessage());
 }
@@ -121,11 +133,48 @@ try {
                         "<?= e($trip['pesan_safety'] ?: 'Tetap utamakan keselamatan, cek kondisi motor sebelum gas!') ?>"
                     </p>
                 </div>
+
+                <div class="info-card" style="border-left-color: var(--nitro); grid-column: 1 / -1;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                        <span class="info-label" style="margin:0;">⛺ TITIK REST RUTE (<?= count($titikRest) ?>)</span>
+                        <a href="tracking.php" style="font-size:12px; color:#00e5ff; text-decoration:none; font-weight:700;">Buka Radar &amp; Kelola →</a>
+                    </div>
+                    <?php if (!empty($titikRest)): ?>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:10px;">
+                            <?php foreach ($titikRest as $rest): ?>
+                                <?php $isDone = ($rest['status'] ?? '') === 'tercapai'; ?>
+                                <div style="background:rgba(255,255,255,0.04); border:1px solid var(--border); border-left:3px solid <?= $isDone ? 'var(--success)' : 'var(--nitro)' ?>; border-radius:8px; padding:10px 12px;">
+                                    <div style="display:flex; align-items:center; gap:6px; justify-content:space-between;">
+                                        <strong style="font-size:14px; color:#fff;">R<?= (int)$rest['urutan'] ?> — <?= e($rest['nama_rest']) ?></strong>
+                                        <span style="font-size:10px; font-weight:700; color:<?= $isDone ? 'var(--success)' : '#ffab73' ?>;"><?= $isDone ? 'TERCAPAI' : 'AKTIF' ?></span>
+                                    </div>
+                                    <?php if (!empty($rest['catatan'])): ?>
+                                        <div style="font-size:12px; color:var(--text-muted); margin-top:4px;"><?= e($rest['catatan']) ?></div>
+                                    <?php endif; ?>
+                                    <a href="https://www.google.com/maps/dir/?api=1&amp;destination=<?= rawurlencode($rest['latitude'] . ',' . $rest['longitude']) ?>"
+                                       target="_blank" rel="noopener noreferrer"
+                                       style="display:inline-block; margin-top:7px; font-size:11.5px; color:#7cc4ff; text-decoration:none; font-weight:700;">
+                                        🧭 Navigasi Google Maps
+                                    </a>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php else: ?>
+                        <p style="font-size:13px; color:var(--text-muted); margin:0;">
+                            Belum ada titik rest. Leader dapat menambahkannya langsung di halaman <a href="tracking.php" style="color:#00e5ff;">Radar Live</a> saat perjalanan.
+                        </p>
+                    <?php endif; ?>
+                </div>
             </div>
 
-            <a href="https://www.google.com/maps/search/?api=1&amp;query=<?= $mapQuery ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="width:100%; max-width:420px; padding:14px; margin-top:20px;">
-                🗺️ LIHAT RUTE DI GOOGLE MAPS
-            </a>
+            <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:20px;">
+                <a href="tracking.php" class="btn btn-nitro" style="flex:1; min-width:220px; max-width:340px; padding:14px;">
+                    📍 BUKA RADAR LIVE
+                </a>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=<?= $mapQuery ?>" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="flex:1; min-width:220px; max-width:340px; padding:14px;">
+                    🗺️ LIHAT RUTE DI GOOGLE MAPS
+                </a>
+            </div>
 
         <?php else: ?>
             <div class="card" style="text-align: center; padding: 64px 20px;">

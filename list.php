@@ -4,7 +4,7 @@ cekLogin();
 require_once __DIR__ . '/db.php';
 
 try {
-    $query = $conn->query("SELECT * FROM anggota ORDER BY nama ASC");
+    $query = $conn->query("SELECT * FROM anggota ORDER BY no_urut ASC, nama ASC");
     $anggota = $query->fetchAll(PDO::FETCH_ASSOC);
 } catch (PDOException $ex) {
     error_log('list.php error: ' . $ex->getMessage());
@@ -28,6 +28,8 @@ try {
         .badge { padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: bold; }
         .online { background: rgba(46, 204, 113, 0.16); color: #2ecc71; border: 1px solid rgba(46, 204, 113, 0.4); }
         .offline { background: rgba(156, 163, 175, 0.14); color: #9ca3af; border: 1px solid rgba(156, 163, 175, 0.25); }
+        .role-leader { background: rgba(0, 230, 118, 0.18); color: #00e676; border: 1px solid rgba(0, 230, 118, 0.45); }
+        .role-member { background: rgba(0, 149, 255, 0.14); color: #7cc4ff; border: 1px solid rgba(0, 149, 255, 0.35); }
         .btn-edit { color: #ffc107; text-decoration: none; font-weight: bold; font-size: 13px; }
         .empty { text-align: center; color: #6c757d; padding: 32px; }
     </style>
@@ -52,7 +54,9 @@ try {
             <table>
                 <thead>
                     <tr>
+                        <th>Urut</th>
                         <th>Nama</th>
+                        <th>Role</th>
                         <th>Username</th>
                         <th>Status</th>
                         <th>Aksi</th>
@@ -61,8 +65,15 @@ try {
                 <tbody>
                     <?php if (!empty($anggota)): ?>
                         <?php foreach ($anggota as $row): ?>
+                        <?php $isLeaderRow = ($row['role'] ?? '') === 'leader'; ?>
                         <tr>
+                            <td style="font-weight:700; color:#00e5ff;">#<?= (int)($row['no_urut'] ?? 1) ?></td>
                             <td><strong><?= e($row['nama']) ?></strong></td>
+                            <td>
+                                <span class="badge <?= $isLeaderRow ? 'role-leader' : 'role-member' ?>">
+                                    <?= $isLeaderRow ? '👑 LEADER' : 'ANGGOTA' ?>
+                                </span>
+                            </td>
                             <td style="color:#9ca3af;">@<?= e($row['username']) ?></td>
                             <td>
                                 <span class="badge <?= ($row['status'] ?? '') === 'online' ? 'online' : 'offline' ?>">
@@ -76,7 +87,7 @@ try {
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="4" class="empty">Belum ada anggota</td>
+                            <td colspan="6" class="empty">Belum ada anggota</td>
                         </tr>
                     <?php endif; ?>
                 </tbody>

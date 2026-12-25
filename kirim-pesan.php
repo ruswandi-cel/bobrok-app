@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/db.php';
 header('Content-Type: application/json; charset=utf-8');
 
@@ -8,12 +9,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
-$id = isset($_POST['id_anggota']) ? (int)$_POST['id_anggota'] : 0;
+$id = currentUserId();
 $pesan = isset($_POST['pesan']) ? trim((string)$_POST['pesan']) : '';
 
 if ($id <= 0 || $pesan === '') {
     http_response_code(400);
-    echo json_encode(['status' => 'error', 'message' => 'ID anggota dan pesan wajib diisi']);
+    echo json_encode(['status' => 'error', 'message' => 'Pesan wajib diisi']);
     exit;
 }
 

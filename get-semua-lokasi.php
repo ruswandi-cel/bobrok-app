@@ -3,63 +3,128 @@ require_once __DIR__ . '/db.php';
 header('Content-Type: application/json; charset=utf-8');
 
 try {
-    $query = $conn->query("
-        SELECT
-            id,
-            nama,
-            no_urut,
-            latitude,
-            longitude,
-            terakhir_online
-        FROM anggota
-        WHERE latitude IS NOT NULL AND longitude IS NOT NULL
-        ORDER BY no_urut ASC
-    ");
+    $schemaOutdated = false;
+    try {
+        $query = $conn->query("
+            SELECT
+                id,
+                nama,
+                role,
+                no_urut,
+                latitude,
+                longitude,
+                akurasi,
+                kecepatan,
+                heading,
+                terakhir_online,
+                TIMESTAMPDIFF(SECOND, terakhir_online, NOW()) AS detik_lalu
+            FROM anggota
+            ORDER BY (role = 'leader') DESC, no_urut ASC, id ASC
+        ");
+        $data = $query->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $inner) {
+        if ($inner->getCode() !== '42S22') {
+            throw $inner;
+        }
+        $schemaOutdated = true;
+        $query = $conn->query("
+            SELECT
+                id,
+                nama,
+                'member' AS role,
+                no_urut,
+                latitude,
+                longitude,
+                NULL AS akurasi,
+                NULL AS kecepatan,
+                NULL AS heading,
+                terakhir_online,
+                TIMESTAMPDIFF(SECOND, terakhir_online, NOW()) AS detik_lalu
+            FROM anggota
+            ORDER BY no_urut ASC, id ASC
+        ");
+        $data = $query->fetchAll(PDO::FETCH_ASSOC);
+    }
 
-    $data = $query->fetchAll(PDO::FETCH_ASSOC);
-
-    $result = [];
-    $leader = null;
-    $latestTime = 0;
-
+    // Tentukan leader eksplisit dari kolom role, fallback ke no_urut paling kecil
+    $leaderId = null;
     foreach ($data as $row) {
-        $isOnline = false;
-        $lastTime = !empty($row['terakhir_online']) ? strtotime($row['terakhir_online']) : false;
-
-        if ($lastTime !== false) {
-            if ((time() - $lastTime) <= 15) {
-                $isOnline = true;
-            }
-            if ($lastTime > $latestTime) {
-                $latestTime = $lastTime;
-                $leader = $row['id'];
+        if (($row['role'] ?? '') === 'leader') {
+            $leaderId = (int)$row['id'];
+            break;
+        }
+    }
+    if ($leaderId === null && !empty($data)) {
+        $minUrut = null;
+        foreach ($data as $row) {
+            $urut = (int)$row['no_urut'];
+            if ($minUrut === null || $urut < $minUrut) {
+                $minUrut = $urut;
+                $leaderId = (int)$row['id'];
             }
         }
+    }
+
+    $result = [];
+    $liveCount = 0;
+    $onlineCount = 0;
+    $withLocationCount = 0;
+
+    foreach ($data as $row) {
+        $hasLokasi = $row['latitude'] !== null && $row['longitude'] !== null;
+        $detikLalu = $row['detik_lalu'] !== null ? max(0, (int)$row['detik_lalu']) : null;
+
+        if (!$hasLokasi || $detikLalu === null) {
+            $signal = 'none';
+            $isOnline = false;
+        } elseif ($detikLalu <= 20) {
+            $signal = 'live';
+            $isOnline = true;
+            $liveCount++;
+            $onlineCount++;
+        } elseif ($detikLalu <= 120) {
+            $signal = 'stale';
+            $isOnline = true;
+            $onlineCount++;
+        } else {
+            $signal = 'offline';
+            $isOnline = false;
+        }
+
+        if ($hasLokasi) {
+            $withLocationCount++;
+        }
+
+        $isLeaderRow = ((int)$row['id'] === $leaderId);
 
         $result[] = [
             'id' => (int)$row['id'],
             'nama' => $row['nama'],
+            'role' => $isLeaderRow ? 'leader' : 'member',
             'no_urut' => (int)$row['no_urut'],
-            'latitude' => (float)$row['latitude'],
-            'longitude' => (float)$row['longitude'],
+            'has_lokasi' => $hasLokasi,
+            'latitude' => $hasLokasi ? (float)$row['latitude'] : null,
+            'longitude' => $hasLokasi ? (float)$row['longitude'] : null,
+            'akurasi' => $row['akurasi'] !== null ? (float)$row['akurasi'] : null,
+            'kecepatan' => $row['kecepatan'] !== null ? (float)$row['kecepatan'] : null,
+            'heading' => $row['heading'] !== null ? (float)$row['heading'] : null,
             'terakhir_online' => $row['terakhir_online'],
+            'detik_lalu' => $detikLalu,
+            'signal' => $signal,
             'online' => $isOnline,
-            'is_leader' => false,
+            'is_leader' => $isLeaderRow,
         ];
-    }
-
-    if ($leader !== null) {
-        foreach ($result as &$r) {
-            if ($r['id'] === (int)$leader) {
-                $r['is_leader'] = true;
-            }
-        }
-        unset($r);
     }
 
     echo json_encode([
         'status' => 'success',
+        'schema_outdated' => $schemaOutdated,
+        'leader_id' => $leaderId,
         'total' => count($result),
+        'total_lokasi' => $withLocationCount,
+        'total_online' => $onlineCount,
+        'total_live' => $liveCount,
+        'server_time' => date('Y-m-d H:i:s'),
         'data' => $result,
     ]);
 } catch (PDOException $ex) {

@@ -17,7 +17,10 @@ try {
     $isApi = str_contains($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json')
         || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'get-')
         || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'kirim-pesan')
-        || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'update-');
+        || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'clear-chat')
+        || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'update-')
+        || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'tambah-titik-rest')
+        || str_contains($_SERVER['SCRIPT_NAME'] ?? '', 'hapus-titik-rest');
     if ($isApi) {
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(['status' => 'error', 'error' => 'Koneksi database gagal']);

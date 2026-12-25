@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/db.php';
 $currentUserId = currentUserId();
 $currentUserName = currentUserName();
+$userIsLeader = isLeader($conn, $currentUserId);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -280,8 +281,9 @@ $currentUserName = currentUserName();
                 <span>BOBROK <span style="color:#00aaff;">HUB</span></span>
             </a>
             <?php require __DIR__ . '/topbar-nav.php'; ?>
-            <div class="topbar-actions">
+            <div class="topbar-actions" style="display:flex; align-items:center; gap:10px;">
                 <span style="font-size:12px; color:#adb5bd;">Halo, <strong style="color:#fff;"><?= e($currentUserName) ?></strong></span>
+                <a href="logout.php" style="color:#ff8fa3; text-decoration:none; font-size:11px; font-weight:700; padding:4px 9px; border:1px solid rgba(255,46,76,0.4); border-radius:6px; background:rgba(255,46,76,0.08);">Keluar</a>
             </div>
         </div>
     </header>
@@ -374,7 +376,12 @@ $currentUserName = currentUserName();
             <aside class="radio-column">
                 <div class="section-title" style="margin-top:0;">
                     <span class="section-label"><span class="live-dot"></span> Sinyal Radio Live</span>
-                    <a href="tracking.php" style="text-transform:uppercase; letter-spacing:0.6px; color:#00e5ff; text-decoration:none; font-size:11px;">Fullscreen →</a>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <?php if ($userIsLeader): ?>
+                            <button type="button" onclick="clearRadio()" style="border:1px solid rgba(255,46,76,0.45); background:rgba(255,46,76,0.12); color:#ff8fa3; border-radius:6px; padding:3px 8px; font-size:10.5px; font-weight:700; cursor:pointer; font-family:var(--font-display);">🗑️ Clear</button>
+                        <?php endif; ?>
+                        <a href="tracking.php" style="text-transform:uppercase; letter-spacing:0.6px; color:#00e5ff; text-decoration:none; font-size:11px;">Fullscreen →</a>
+                    </div>
                 </div>
                 <div class="card radio-card" style="margin-bottom:0;">
                     <div class="quick-chat-box" id="chat-feed">
@@ -524,6 +531,20 @@ $currentUserName = currentUserName();
                     }
                 })
                 .catch(() => alert('Gagal mengirim pesan.'));
+        }
+
+        function clearRadio() {
+            if (!confirm('Hapus semua pesan radio tim untuk seluruh anggota?')) return;
+            fetch('clear-chat.php', { method: 'POST' })
+                .then(res => res.json())
+                .then(res => {
+                    if (res.status === 'success') {
+                        loadChat();
+                    } else {
+                        alert(res.message || 'Gagal membersihkan chat.');
+                    }
+                })
+                .catch(() => alert('Gagal terhubung ke server.'));
         }
 
         loadBudget();

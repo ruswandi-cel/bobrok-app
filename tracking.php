@@ -3,294 +3,1101 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/db.php';
 
 $currentUserId = currentUserId();
-$trip = null;
-try {
-    $query = $conn->query("SELECT * FROM trip WHERE status = 'aktif' LIMIT 1");
-    $trip = $query->fetch(PDO::FETCH_ASSOC) ?: null;
-} catch (PDOException $ex) {
-    error_log('tracking.php error: ' . $ex->getMessage());
-}
+$currentUserName = currentUserName();
+$userIsLeader = isLeader($conn, $currentUserId);
+$trip = getActiveTrip($conn);
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Tracking Live - BOBROK HUB</title>
 <link rel="icon" type="image/png" href="logo.png">
-
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Rajdhani:wght@500;600;700&display=swap">
 
 <style>
 :root {
-    --bg:#0b0e11;
-    --panel:#15191d;
-    --accent:#00aaff;
-    --success:#00ff88;
-    --danger:#ff4757;
+    --bg: #060709;
+    --panel: #0e1116;
+    --panel-2: #151921;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(0, 229, 255, 0.4);
+    --accent: #0095ff;
+    --cyan: #00e5ff;
+    --nitro: #ff5e00;
+    --warning: #ffb300;
+    --success: #00e676;
+    --danger: #ff2e4c;
+    --text: #f3f6fa;
+    --muted: #98a2b3;
+    --dim: #667085;
+    --font-display: 'Chakra Petch', sans-serif;
+    --font-body: 'Rajdhani', system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
-body { margin:0; font-family:sans-serif; background:var(--bg); color:white; }
-
-.container { display:flex; height:100vh; height:100dvh; width:100%; overflow:hidden; }
-
-/* SIDEBAR */
-.sidebar {
-    width:260px;
-    background:var(--panel);
-    border-right:1px solid #222;
-    overflow-y:auto;
-    flex-shrink:0;
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    height: 100dvh;
+    width: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    overflow: hidden;
 }
 
-.panel-header {
-    padding:12px 15px;
-    border-bottom:1px solid #222;
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-    gap:8px;
+button, input, select, textarea { font-family: inherit; }
+
+.app-shell {
+    display: flex;
+    height: 100vh;
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
 }
 
-.panel-header h3 {
-    margin:0;
-    font-size:14px;
+/* LEFT SIDEBAR (Anggota + Titik Rest) */
+.left-panel {
+    width: 315px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    min-height: 0;
+}
+
+.panel-topbar {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(8, 10, 13, 0.96);
+    flex-shrink: 0;
+}
+
+.brand-mini {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+.brand-mini img {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid var(--cyan);
 }
 
 .back-btn {
-    color:#adb5bd;
-    text-decoration:none;
-    font-size:12px;
-    padding:4px 8px;
-    border:1px solid #2c3136;
-    border-radius:6px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--panel-2);
+    transition: 0.15s;
+}
+.back-btn:hover { color: #fff; border-color: var(--cyan); }
+
+/* TABS */
+.panel-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: #0a0d11;
+    flex-shrink: 0;
+}
+.tab-btn {
+    flex: 1;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    padding: 10px 8px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    transition: 0.15s;
+}
+.tab-btn.active {
+    color: var(--cyan);
+    border-bottom-color: var(--cyan);
+    background: rgba(0, 229, 255, 0.06);
+}
+.tab-btn.chat-tab-mobile { display: none; }
+
+.tab-count {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
 }
 
-.member {
-    padding:10px 15px;
-    border-bottom:1px solid #1f1f1f;
-    display:flex;
-    gap:10px;
-    align-items:center;
-    cursor:pointer;
+.tab-pane {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+}
+.tab-pane.active { display: flex; }
+
+/* STATS STRIP */
+.stats-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(21, 25, 33, 0.55);
+    flex-shrink: 0;
+}
+.stat-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    text-align: center;
+}
+.stat-chip .num {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.1;
+}
+.stat-chip .lbl {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+}
+.stat-chip.live .num { color: var(--success); }
+.stat-chip.stale .num { color: var(--warning); }
+.stat-chip.off .num { color: var(--dim); }
+
+.schema-alert, .lag-alert {
+    margin: 8px 12px 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.35;
+}
+.schema-alert {
+    background: rgba(255, 179, 0, 0.12);
+    border: 1px solid rgba(255, 179, 0, 0.4);
+    color: #ffd54f;
+}
+.lag-alert {
+    background: rgba(255, 46, 76, 0.12);
+    border: 1px solid rgba(255, 46, 76, 0.45);
+    color: #ff8fa3;
 }
 
-.member:hover { background:#1b2026; }
+/* MEMBER ITEM */
+.member-card {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    cursor: pointer;
+    transition: 0.15s;
+}
+.member-card:hover { background: #161b24; }
+.member-card.lagging {
+    border-left: 3px solid var(--danger);
+    background: rgba(255, 46, 76, 0.06);
+}
+.member-card.is-me {
+    box-shadow: inset 3px 0 0 var(--cyan);
+}
+.member-card.no-gps { opacity: 0.72; cursor: default; }
 
-.badge {
-    width:28px;
-    height:28px;
-    border-radius:50%;
-    background:var(--accent);
-    text-align:center;
-    line-height:28px;
-    font-size:12px;
-    font-weight:bold;
-    flex-shrink:0;
+.avatar-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #232a35;
+    border: 2px solid var(--dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 13px;
+    color: #fff;
+    flex-shrink: 0;
+    position: relative;
+}
+.avatar-badge.live { border-color: var(--success); background: rgba(0, 149, 255, 0.25); }
+.avatar-badge.stale { border-color: var(--warning); background: rgba(255, 179, 0, 0.2); }
+.avatar-badge.leader {
+    background: var(--success);
+    color: #06150d;
+    border-color: #fff;
+    box-shadow: 0 0 12px rgba(0, 230, 118, 0.5);
 }
 
-.badge.leader { background:var(--success); color:#08120c; }
+.member-info { flex: 1; min-width: 0; }
+.member-top {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.member-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+}
+.mini-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    text-transform: uppercase;
+}
+.mini-tag.leader { background: var(--success); color: #06150d; }
+.mini-tag.me { background: rgba(0, 229, 255, 0.2); color: var(--cyan); border: 1px solid rgba(0, 229, 255, 0.45); }
+.mini-tag.warn { background: rgba(255, 46, 76, 0.22); color: #ff8fa3; border: 1px solid rgba(255, 46, 76, 0.5); }
 
-.online { color:var(--success); font-size:11px; }
-.offline { color:#777; font-size:11px; }
+.member-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--muted);
+}
+.signal-dot {
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.3px;
+}
+.signal-dot.live { color: var(--success); }
+.signal-dot.stale { color: var(--warning); }
+.signal-dot.offline { color: #ff6b81; }
+.signal-dot.none { color: var(--dim); }
+
+/* REST POINTS */
+.leader-actions {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 94, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.leader-actions-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    color: #ffab73;
+    text-transform: uppercase;
+}
+.leader-btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+.btn-rest {
+    border: 1px solid rgba(255, 94, 0, 0.55);
+    background: rgba(255, 94, 0, 0.16);
+    color: #ffd7bd;
+    border-radius: 7px;
+    padding: 8px 8px;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s;
+}
+.btn-rest:hover { background: var(--nitro); color: #fff; }
+.btn-rest.active {
+    background: var(--nitro);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(255, 94, 0, 0.55);
+}
+
+.rest-readonly-note {
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.rest-card {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-left: 3px solid var(--nitro);
+    cursor: pointer;
+    transition: 0.15s;
+}
+.rest-card:hover { background: #161b24; }
+.rest-card.done {
+    border-left-color: var(--success);
+    opacity: 0.85;
+}
+.rest-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.rest-pill {
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--nitro);
+    color: #fff;
+    padding: 2px 7px;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+.rest-card.done .rest-pill { background: var(--success); color: #05140c; }
+.rest-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.rest-status-text {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #ffab73;
+}
+.rest-card.done .rest-status-text { color: var(--success); }
+.rest-note {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 4px 0 0;
+    line-height: 1.35;
+}
+.rest-dist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: #c6d0dc;
+}
+.rest-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+.btn-xs {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: #e2e8f0;
+    border-radius: 5px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.btn-xs:hover { border-color: var(--cyan); color: #fff; }
+.btn-xs.nav { border-color: rgba(0, 149, 255, 0.55); color: #7cc4ff; }
+.btn-xs.ok { border-color: rgba(0, 230, 118, 0.55); color: var(--success); }
+.btn-xs.del { border-color: rgba(255, 46, 76, 0.5); color: #ff8fa3; }
 
 /* MAP */
-.map-container { flex:1; position:relative; min-height:300px; }
-#map { height:100%; width:100%; }
-
-/* TOP */
-.topbar {
-    position:absolute;
-    top:10px;
-    left:50%;
-    transform:translateX(-50%);
-    background:rgba(0,0,0,0.78);
-    padding:8px 16px;
-    border-radius:10px;
-    z-index:999;
-    text-align:center;
-    font-size:13px;
-    max-width:90%;
+.map-container {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+}
+#map { height: 100%; width: 100%; background: #0a0d11; }
+#map.pick-mode { cursor: crosshair !important; }
+#map.dark-tiles .leaflet-tile-pane {
+    filter: invert(100%) hue-rotate(180deg) brightness(0.95) contrast(0.95);
 }
 
-/* INFO */
-.info-box{
-    position:absolute;
-    bottom:80px;
-    left:15px;
-    background:rgba(0,0,0,0.78);
-    padding:10px 12px;
-    border-radius:10px;
-    font-size:11px;
-    z-index:999;
+/* MAP HUD */
+.map-topbar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(8, 10, 14, 0.88);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(8px);
+    padding: 7px 14px;
+    border-radius: 10px;
+    z-index: 600;
+    text-align: center;
+    font-size: 12.5px;
+    max-width: calc(100% - 110px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.map-topbar strong {
+    font-family: var(--font-display);
+    font-size: 12.5px;
+    letter-spacing: 0.4px;
+}
+.map-topbar .sub {
+    color: var(--success);
+    font-size: 11px;
+    font-weight: 600;
 }
 
-/* RADAR */
+.pick-banner {
+    display: none;
+    position: absolute;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 650;
+    background: rgba(255, 94, 0, 0.95);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 8px 24px rgba(255, 94, 0, 0.45);
+    white-space: nowrap;
+}
+.pick-banner.show { display: flex; }
+.pick-banner button {
+    border: none;
+    background: rgba(0, 0, 0, 0.35);
+    color: #fff;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* MAP CONTROLS */
+.map-controls {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 600;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.ctrl-btn {
+    border: 1px solid var(--border);
+    background: rgba(12, 16, 22, 0.9);
+    color: #e5e7eb;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 66px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    transition: 0.15s;
+}
+.ctrl-btn:hover { border-color: var(--cyan); color: #fff; }
+.ctrl-btn.active {
+    background: rgba(0, 229, 255, 0.22);
+    border-color: var(--cyan);
+    color: var(--cyan);
+}
+
+/* RADAR STATUS & PRIMARY BUTTON */
+.radar-hud {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 92%;
+}
+
+.gps-telemetry {
+    background: rgba(8, 10, 14, 0.88);
+    border: 1px solid var(--border);
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
 .radar-btn {
-    position:absolute;
-    bottom:20px;
-    left:50%;
-    transform:translateX(-50%);
-    padding:12px 20px;
-    border:none;
-    border-radius:10px;
-    background:var(--accent);
-    color:white;
-    font-weight:bold;
-    cursor:pointer;
-    z-index:999;
-    white-space:nowrap;
+    padding: 11px 22px;
+    border: 1px solid var(--cyan);
+    border-radius: 999px;
+    background: linear-gradient(135deg, #0077cc, #00b4ff);
+    color: #fff;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 6px 22px rgba(0, 149, 255, 0.48);
+    transition: 0.15s;
+}
+.radar-btn.active {
+    background: linear-gradient(135deg, #00b85c, #00e676);
+    border-color: #a7f3d0;
+    color: #05140c;
+    box-shadow: 0 0 22px rgba(0, 230, 118, 0.55);
 }
 
-.radar-btn.active { background:var(--success) !important; color:#08120c; }
+/* TOAST */
+.toast-stack {
+    position: absolute;
+    bottom: 88px;
+    left: 12px;
+    z-index: 700;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 280px;
+    pointer-events: none;
+}
+.toast {
+    background: rgba(12, 16, 22, 0.94);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid var(--cyan);
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+.toast.rest { border-left-color: var(--nitro); }
+.toast.err { border-left-color: var(--danger); }
 
-.marker {
-    border-radius:50%;
-    border:2px solid white;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-weight:bold;
-    color:#08120c;
+/* MARKERS */
+.member-pin-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.member-pin {
+    border-radius: 50%;
+    border: 2.5px solid #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: #061018;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+}
+.member-pin.offline { opacity: 0.62; color: #fff; }
+.heading-arrow {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-bottom: 9px solid #fff;
+    transform-origin: 50% 24px;
 }
 
-/* CHAT */
+.rest-pin {
+    padding: 3px 7px;
+    border-radius: 6px;
+    background: var(--nitro);
+    color: #fff;
+    border: 2px solid #fff;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: 0 4px 14px rgba(255, 94, 0, 0.6);
+    white-space: nowrap;
+}
+.rest-pin.done {
+    background: var(--success);
+    color: #05140c;
+    box-shadow: 0 4px 14px rgba(0, 230, 118, 0.55);
+}
+
+/* CHAT PANEL */
 .chat-panel {
-    width:280px;
-    background:var(--panel);
-    border-left:1px solid #222;
-    display:flex;
-    flex-direction:column;
-    flex-shrink:0;
+    width: 285px;
+    background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    min-height: 0;
 }
-
+.chat-header {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(8, 10, 13, 0.96);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.chat-clear-bar {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 46, 76, 0.06);
+    display: flex;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+.btn-clear-chat {
+    border: 1px solid rgba(255, 46, 76, 0.45);
+    background: rgba(255, 46, 76, 0.12);
+    color: #ff8fa3;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-family: var(--font-display);
+    font-size: 10.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.15s;
+}
+.btn-clear-chat:hover { background: var(--danger); color: #fff; }
 .chat-messages {
-    flex:1;
-    overflow-y:auto;
-    padding:10px;
-    display:flex;
-    flex-direction:column;
-    gap:8px;
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
 }
-
 .chat-bubble {
-    background:#1f2428;
-    border-radius:8px;
-    padding:8px 10px;
-    font-size:12px;
-    word-break:break-word;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 13px;
+    word-break: break-word;
 }
-
 .chat-bubble .sender {
-    color:var(--accent);
-    font-weight:bold;
-    margin-bottom:3px;
+    color: var(--cyan);
+    font-weight: 700;
+    font-size: 12px;
+    margin-bottom: 2px;
 }
-
 .chat-bubble .time {
-    color:#6c757d;
-    font-size:10px;
-    margin-top:3px;
+    color: var(--dim);
+    font-size: 10px;
+    margin-top: 2px;
 }
-
 .chat-input {
-    display:flex;
-    border-top:1px solid #222;
-    flex-shrink:0;
+    display: flex;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
 }
-
 .chat-input input {
-    flex:1;
-    background:#1f2428;
-    border:none;
-    padding:10px;
-    color:white;
-    font-size:13px;
-    outline:none;
+    flex: 1;
+    background: #10141a;
+    border: none;
+    padding: 11px 12px;
+    color: #fff;
+    font-size: 13.5px;
+    outline: none;
 }
-
 .chat-input button {
-    background:var(--accent);
-    border:none;
-    padding:10px 14px;
-    color:white;
-    cursor:pointer;
-    font-weight:bold;
+    background: var(--accent);
+    border: none;
+    padding: 0 16px;
+    color: #fff;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 15px;
 }
 
-.empty-note { color:#6c757d; font-size:12px; padding:12px; text-align:center; }
+.empty-note {
+    color: var(--dim);
+    font-size: 12.5px;
+    padding: 18px 14px;
+    text-align: center;
+}
+
+/* LEAFLET POPUP DARK */
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    background: #10141a;
+    color: #f3f6fa;
+    border: 1px solid rgba(0, 229, 255, 0.3);
+}
+.popup-body { font-family: var(--font-body); font-size: 12.5px; min-width: 170px; line-height: 1.45; }
+.popup-title { font-family: var(--font-display); font-size: 13.5px; font-weight: 700; margin-bottom: 3px; }
+.popup-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+
+/* MODAL */
+.modal-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(4px);
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.modal-backdrop.open { display: flex; }
+.modal-card {
+    width: 100%;
+    max-width: 400px;
+    background: #11151c;
+    border: 1px solid var(--border-strong);
+    border-top: 3px solid var(--nitro);
+    border-radius: 12px;
+    padding: 18px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.8);
+}
+.modal-card h3 {
+    margin: 0 0 12px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    color: #fff;
+}
+.modal-card label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin: 10px 0 4px;
+}
+.modal-card input, .modal-card select, .modal-card textarea {
+    width: 100%;
+    background: #0a0d11;
+    border: 1px solid #2b323d;
+    border-radius: 7px;
+    padding: 9px 10px;
+    color: #fff;
+    font-size: 13.5px;
+}
+.coord-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+.modal-err {
+    display: none;
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: rgba(255, 46, 76, 0.14);
+    border: 1px solid rgba(255, 46, 76, 0.45);
+    color: #ff8fa3;
+    font-size: 12px;
+}
+.modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+}
+.btn-modal {
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 7px;
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.btn-modal.save {
+    background: var(--nitro);
+    border-color: var(--nitro);
+    color: #fff;
+}
 
 /* MOBILE RESPONSIVE */
-@media (max-width: 768px) {
-    .container { flex-direction:column; height:auto; min-height:100vh; overflow:visible; }
-    .map-container { height:55vh; order:1; }
-    .sidebar { width:100%; max-height:220px; border-right:none; border-top:1px solid #222; order:2; }
-    .chat-panel { width:100%; height:280px; border-left:none; border-top:1px solid #222; order:3; }
-    .info-box { display:none; }
+@media (max-width: 900px) {
+    .app-shell {
+        flex-direction: column;
+        height: 100dvh;
+    }
+    .map-container {
+        order: 1;
+        height: 55dvh;
+        flex: none;
+    }
+    .left-panel {
+        order: 2;
+        width: 100%;
+        height: 45dvh;
+        flex: 1;
+        border-right: none;
+        border-top: 1px solid var(--border-strong);
+    }
+    .chat-panel { display: none; }
+    .tab-btn.chat-tab-mobile { display: flex; }
+    .panel-topbar { padding: 7px 12px; }
+    .map-topbar { top: 8px; padding: 5px 10px; font-size: 11.5px; }
+    .ctrl-btn { min-width: 54px; padding: 6px 7px; font-size: 10.5px; }
+    .radar-btn { padding: 9px 18px; font-size: 12px; }
+    .radar-hud { bottom: 10px; }
+    .toast-stack { bottom: 72px; max-width: 230px; }
 }
 </style>
 </head>
-
 <body>
 
-<div class="container">
+<div class="app-shell">
 
-<!-- SIDEBAR -->
-<div class="sidebar">
-    <div class="panel-header">
-        <h3>ANGGOTA (LIVE)</h3>
-        <a href="index.php" class="back-btn">← Home</a>
-    </div>
-    <div id="member-list"><div class="empty-note">Memuat lokasi anggota...</div></div>
+    <!-- LEFT / BOTTOM TABBED PANEL -->
+    <aside class="left-panel">
+        <div class="panel-topbar">
+            <div class="brand-mini">
+                <img src="logo.png" alt="Logo Bobrok">
+                <span>RADAR <span style="color:var(--cyan);">LIVE</span></span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+                <?php if ($userIsLeader): ?>
+                    <span class="mini-tag leader">LEADER</span>
+                <?php endif; ?>
+                <a href="index.php" class="back-btn">← Home</a>
+                <a href="logout.php" class="back-btn" style="color:#ff8fa3; border-color:rgba(255,46,76,0.35);" title="Keluar / ganti akun">Keluar</a>
+            </div>
+        </div>
+
+        <div class="panel-tabs">
+            <button type="button" class="tab-btn active" data-tab="members">
+                🏍️ Anggota <span class="tab-count" id="count-members">0</span>
+            </button>
+            <button type="button" class="tab-btn" data-tab="rest">
+                ⛺ Titik Rest <span class="tab-count" id="count-rest">0</span>
+            </button>
+            <button type="button" class="tab-btn chat-tab-mobile" data-tab="chat">
+                💬 Chat
+            </button>
+        </div>
+
+        <!-- TAB: ANGGOTA -->
+        <div class="tab-pane active" id="pane-members">
+            <div class="stats-strip">
+                <div class="stat-chip live"><div class="num" id="stat-live">0</div><div class="lbl">Live</div></div>
+                <div class="stat-chip stale"><div class="num" id="stat-stale">0</div><div class="lbl">Lambat</div></div>
+                <div class="stat-chip off"><div class="num" id="stat-off">0</div><div class="lbl">Offline</div></div>
+            </div>
+            <div id="member-alerts"></div>
+            <div id="member-list"><div class="empty-note">Memuat posisi anggota...</div></div>
+        </div>
+
+        <!-- TAB: TITIK REST -->
+        <div class="tab-pane" id="pane-rest">
+            <?php if ($userIsLeader): ?>
+                <div class="leader-actions">
+                    <div class="leader-actions-title">⚡ Kontrol Leader — Titik Istirahat</div>
+                    <div class="leader-btn-row">
+                        <button type="button" class="btn-rest" id="btn-rest-here" onclick="openRestAtMyLocation()">
+                            📍 Posisi Saya
+                        </button>
+                        <button type="button" class="btn-rest" id="btn-rest-pick" onclick="togglePickMode()">
+                            🗺️ Pilih di Peta
+                        </button>
+                    </div>
+                </div>
+            <?php else: ?>
+                <div class="rest-readonly-note">
+                    ℹ️ Titik rest ditentukan oleh Leader saat perjalanan berlangsung.
+                </div>
+            <?php endif; ?>
+            <div id="rest-list"><div class="empty-note">Belum ada titik rest.</div></div>
+        </div>
+
+        <!-- TAB: CHAT (Mobile container, synced by JS) -->
+        <div class="tab-pane" id="pane-chat">
+            <?php if ($userIsLeader): ?>
+                <div class="chat-clear-bar">
+                    <button type="button" class="btn-clear-chat" onclick="clearChat()">🗑️ Bersihkan Chat</button>
+                </div>
+            <?php endif; ?>
+            <div class="chat-messages" id="chat-messages-mobile"><div class="empty-note">Memuat pesan...</div></div>
+            <div class="chat-input">
+                <input type="text" id="chat-input-mobile" placeholder="Ketik pesan trip..." onkeydown="if(event.key==='Enter') kirimPesan('chat-input-mobile')">
+                <button type="button" onclick="kirimPesan('chat-input-mobile')">➤</button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAP -->
+    <main class="map-container">
+        <div class="map-topbar">
+            <?php if ($trip): ?>
+                <strong><?= e($trip['titik_kumpul'] ?: 'Basecamp') ?> → <?= e($trip['nama_trip']) ?></strong><br>
+                <span class="sub" id="topbar-sub">● Trip Aktif</span>
+            <?php else: ?>
+                <strong>Belum ada trip aktif</strong><br>
+                <span class="sub" style="color:var(--muted);" id="topbar-sub">Mode Radar Standby</span>
+            <?php endif; ?>
+        </div>
+
+        <div class="pick-banner" id="pick-banner">
+            <span>📍 Ketuk peta untuk menentukan titik rest</span>
+            <button type="button" onclick="togglePickMode(false)">Batal</button>
+        </div>
+
+        <div id="map" class="dark-tiles"></div>
+
+        <div class="map-controls">
+            <button type="button" class="ctrl-btn" id="btn-layer" onclick="cycleMapLayer()">🌓 Gelap</button>
+            <button type="button" class="ctrl-btn" onclick="fitAllOnMap()">🎯 Semua</button>
+            <button type="button" class="ctrl-btn" onclick="focusMe()">📍 Saya</button>
+            <button type="button" class="ctrl-btn" onclick="focusLeader()">👑 Leader</button>
+            <button type="button" class="ctrl-btn" id="btn-wake" onclick="toggleWakeLock()">💡 Layar</button>
+        </div>
+
+        <div class="toast-stack" id="toast-stack"></div>
+
+        <div class="radar-hud">
+            <div class="gps-telemetry" id="gps-telemetry">🛰️ GPS standby — tekan tombol untuk siaran live</div>
+            <button type="button" id="radarBtn" class="radar-btn" onclick="toggleRadar()">
+                🚀 AKTIFKAN RADAR LIVE
+            </button>
+        </div>
+    </main>
+
+    <!-- RIGHT CHAT PANEL (Desktop) -->
+    <aside class="chat-panel">
+        <div class="chat-header">
+            <span>💬 CHAT TRIP</span>
+            <?php if ($userIsLeader): ?>
+                <button type="button" class="btn-clear-chat" onclick="clearChat()">🗑️ Clear</button>
+            <?php endif; ?>
+        </div>
+        <div class="chat-messages" id="chat-messages-desktop"><div class="empty-note">Memuat pesan...</div></div>
+        <div class="chat-input">
+            <input type="text" id="chat-input-desktop" placeholder="Ketik pesan trip..." onkeydown="if(event.key==='Enter') kirimPesan('chat-input-desktop')">
+            <button type="button" onclick="kirimPesan('chat-input-desktop')">➤</button>
+        </div>
+    </aside>
+
 </div>
 
-<!-- MAP -->
-<div class="map-container">
+<!-- MODAL TAMBAH / EDIT TITIK REST -->
+<div class="modal-backdrop" id="rest-modal" onclick="if(event.target===this) closeRestModal()">
+    <div class="modal-card">
+        <h3 id="rest-modal-title">⛺ Tambah Titik Rest</h3>
+        <form id="rest-form" onsubmit="submitRestForm(event)">
+            <input type="hidden" id="rest-id" value="">
 
-    <div class="topbar">
-        <?php if ($trip): ?>
-            <?= e($trip['titik_kumpul'] ?: 'Basecamp') ?> → <?= e($trip['nama_trip']) ?><br>
-            <small style="color:#00ff88;">Trip Aktif</small>
-        <?php else: ?>
-            Tidak ada trip aktif
-        <?php endif; ?>
+            <label for="rest-nama">Nama Titik Rest *</label>
+            <input type="text" id="rest-nama" maxlength="150" placeholder="Contoh: Rest 1 - Warung Kopi / SPBU" required>
+
+            <div class="coord-row">
+                <div>
+                    <label for="rest-urutan">Urutan Ke-</label>
+                    <input type="number" id="rest-urutan" min="1" step="1" required>
+                </div>
+                <div>
+                    <label for="rest-status">Status</label>
+                    <select id="rest-status">
+                        <option value="belum">Belum Tercapai</option>
+                        <option value="tercapai">Sudah Tercapai</option>
+                    </select>
+                </div>
+            </div>
+
+            <label for="rest-catatan">Catatan (Opsional)</label>
+            <textarea id="rest-catatan" rows="2" maxlength="255" placeholder="Misal: Isi bensin, cek rem, istirahat 15 menit..."></textarea>
+
+            <div class="coord-row">
+                <div>
+                    <label for="rest-lat">Latitude *</label>
+                    <input type="number" id="rest-lat" step="any" min="-90" max="90" required>
+                </div>
+                <div>
+                    <label for="rest-lng">Longitude *</label>
+                    <input type="number" id="rest-lng" step="any" min="-180" max="180" required>
+                </div>
+            </div>
+
+            <div class="modal-err" id="rest-modal-err"></div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-modal" onclick="closeRestModal()">Batal</button>
+                <button type="submit" class="btn-modal save" id="rest-save-btn">💾 Simpan Titik</button>
+            </div>
+        </form>
     </div>
-
-    <div id="map"></div>
-
-    <div class="info-box" id="radar-status">
-        🛰️ Menunggu data posisi anggota
-    </div>
-
-    <button id="radarBtn" class="radar-btn" onclick="toggleRadar()">
-        🚀 AKTIFKAN RADAR
-    </button>
-
-</div>
-
-<!-- CHAT PANEL -->
-<div class="chat-panel">
-    <div class="panel-header">
-        <h3>💬 CHAT TRIP</h3>
-    </div>
-    <div class="chat-messages" id="chat-messages"><div class="empty-note">Memuat pesan...</div></div>
-    <div class="chat-input">
-        <input type="text" id="chat-input" placeholder="Ketik pesan..." onkeydown="if(event.key==='Enter') kirimPesan()">
-        <button onclick="kirimPesan()">➤</button>
-    </div>
-</div>
-
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
 <script>
 const CURRENT_USER_ID = <?= (int)$currentUserId ?>;
-let markers = {};
-let routeLine = null;
-let hasCentered = false;
+const USER_IS_LEADER = <?= $userIsLeader ? 'true' : 'false' ?>;
+const LAG_WARN_KM = 2.0;
 
+let isLeader = USER_IS_LEADER;
+let membersData = [];
+let restPointsData = [];
+let knownRestIds = new Set();
+let hasLoadedRestOnce = false;
+
+let memberMarkers = {};
+let memberAccuracyCircles = {};
+let restMarkers = {};
+let restRouteLine = null;
+let pickPreviewMarker = null;
+let hasInitialFit = false;
+let pickMode = false;
+
+let watchId = null;
+let heartbeatTimer = null;
+let lastSendAt = 0;
+let myLastPos = null;
+let wakeLock = null;
+
+// ===== HELPERS =====
 function escapeHtml(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -310,30 +1117,151 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function makeMarkerIcon(user) {
-    const isLeader = Boolean(user.is_leader);
-    const size = isLeader ? 36 : 28;
-    const bg = isLeader ? '#00ff88' : '#00aaff';
+function formatDistance(km) {
+    if (km < 1) return Math.round(km * 1000) + ' m';
+    return km.toFixed(1) + ' km';
+}
+
+function formatAgo(sec) {
+    if (sec === null || sec === undefined || Number.isNaN(Number(sec))) return 'Belum ada sinyal';
+    const s = Math.max(0, Math.round(Number(sec)));
+    if (s < 5) return 'Baru saja';
+    if (s < 60) return s + ' dtk lalu';
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + ' mnt lalu';
+    const h = Math.floor(m / 60);
+    return h + ' jam lalu';
+}
+
+function showToast(msg, type = 'info') {
+    const stack = document.getElementById('toast-stack');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type === 'rest' ? ' rest' : (type === 'err' ? ' err' : ''));
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+}
+
+// ===== TABS =====
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + target));
+    });
+});
+
+// ===== MAP INIT & LAYERS =====
+const map = L.map('map', { zoomControl: true }).setView([-6.9175, 107.6191], 11);
+
+const baseLayers = [
+    {
+        name: 'Gelap',
+        label: '🌓 Gelap',
+        darkClass: true,
+        layer: L.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
+        })
+    },
+    {
+        name: 'Standar',
+        label: '☀️ Standar',
+        darkClass: false,
+        layer: L.tileLayer('https://{s}.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
+        })
+    },
+    {
+        name: 'Satelit',
+        label: '🛰️ Satelit',
+        darkClass: false,
+        layer: L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+            maxZoom: 20,
+            subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
+        })
+    }
+];
+let currentLayerIdx = 0;
+baseLayers[0].layer.addTo(map);
+
+function cycleMapLayer() {
+    map.removeLayer(baseLayers[currentLayerIdx].layer);
+    currentLayerIdx = (currentLayerIdx + 1) % baseLayers.length;
+    const cfg = baseLayers[currentLayerIdx];
+    cfg.layer.addTo(map);
+    document.getElementById('map').classList.toggle('dark-tiles', cfg.darkClass);
+    document.getElementById('btn-layer').textContent = cfg.label;
+}
+
+map.on('click', (e) => {
+    if (!pickMode || !isLeader) return;
+    const { lat, lng } = e.latlng;
+    if (pickPreviewMarker) {
+        pickPreviewMarker.setLatLng([lat, lng]);
+    } else {
+        pickPreviewMarker = L.circleMarker([lat, lng], {
+            radius: 9,
+            color: '#fff',
+            weight: 2,
+            fillColor: '#ff5e00',
+            fillOpacity: 0.9
+        }).addTo(map);
+    }
+    togglePickMode(false);
+    openRestModal({ lat, lng });
+});
+
+// ===== MEMBER MARKERS & RADAR =====
+function makeMemberIcon(user) {
+    const leaderFlag = Boolean(user.is_leader);
+    const size = leaderFlag ? 38 : 30;
+    let bg = '#00aaff';
+    let extraClass = '';
+
+    if (leaderFlag) {
+        bg = '#00e676';
+    } else if (user.signal === 'stale') {
+        bg = '#ffb300';
+    } else if (user.signal === 'offline') {
+        bg = '#475569';
+        extraClass = 'offline';
+    }
+
+    const showArrow = user.heading !== null && user.kecepatan !== null && Number(user.kecepatan) >= 3 && user.signal !== 'offline';
+    const originY = (size / 2) + 8;
+    const arrowHtml = showArrow
+        ? `<div class="heading-arrow" style="transform:translateX(-50%) rotate(${Number(user.heading)}deg); transform-origin:50% ${originY}px;"></div>`
+        : '';
+
+    const label = leaderFlag ? '★' + escapeHtml(user.no_urut ?? '1') : escapeHtml(user.no_urut ?? '?');
+
     return L.divIcon({
         className: 'custom-member-icon',
-        html: `<div style="width:${size}px;height:${size}px;background:${bg};font-size:${isLeader ? 13 : 11}px;" class="marker">${escapeHtml(user.no_urut ?? '?')}</div>`,
+        html: `<div class="member-pin-wrap" style="width:${size}px;height:${size}px;">
+                ${arrowHtml}
+                <div class="member-pin ${extraClass}" style="width:${size}px;height:${size}px;background:${bg};font-size:${leaderFlag ? 11 : 12}px;">${label}</div>
+               </div>`,
         iconSize: [size, size],
         iconAnchor: [size / 2, size / 2]
     });
 }
 
-// INIT MAP
-const map = L.map('map').setView([-6.2, 106.8], 11);
-
-L.tileLayer('https://{s}.google.com/vt/lyrs=m,traffic&x={x}&y={y}&z={z}', {
-    maxZoom: 20,
-    subdomains: ['mt0', 'mt1', 'mt2', 'mt3']
-}).addTo(map);
-
-// DARK MODE MAP
-const tilePane = document.querySelector('.leaflet-tile-pane');
-if (tilePane) {
-    tilePane.style.filter = 'invert(100%) hue-rotate(180deg)';
+function makeMemberPopupHtml(user, jarakText) {
+    const speedText = user.kecepatan !== null ? `${Number(user.kecepatan).toFixed(0)} km/j` : '-';
+    const accText = user.akurasi !== null ? `±${Math.round(Number(user.akurasi))} m` : '-';
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${user.latitude},${user.longitude}`;
+    return `<div class="popup-body">
+        <div class="popup-title">${user.is_leader ? '👑 ' : ''}${escapeHtml(user.nama)}</div>
+        <div>Urutan: <b>#${escapeHtml(user.no_urut)}</b> • ${user.is_leader ? '<b style="color:#00e676;">LEADER</b>' : 'Anggota'}</div>
+        <div>Status: <b>${escapeHtml(user.signal.toUpperCase())}</b> (${escapeHtml(formatAgo(user.detik_lalu))})</div>
+        <div>Jarak: <b>${escapeHtml(jarakText)}</b></div>
+        <div>Kecepatan: <b>${escapeHtml(speedText)}</b> • Akurasi: <b>${escapeHtml(accText)}</b></div>
+        <div class="popup-actions">
+            <a class="btn-xs nav" href="${navUrl}" target="_blank" rel="noopener noreferrer">🧭 Arahkan</a>
+        </div>
+    </div>`;
 }
 
 function updateRadar() {
@@ -344,143 +1272,711 @@ function updateRadar() {
         })
         .then(payload => {
             const data = Array.isArray(payload) ? payload : (payload.data || []);
-            data.sort((a, b) => (Number(a.no_urut) || 0) - (Number(b.no_urut) || 0));
+            membersData = data;
 
             const memberListEl = document.getElementById('member-list');
-            const statusEl = document.getElementById('radar-status');
+            const alertEl = document.getElementById('member-alerts');
+
+            document.getElementById('count-members').textContent = data.length;
+            const liveCount = data.filter(u => u.signal === 'live').length;
+            const staleCount = data.filter(u => u.signal === 'stale').length;
+            const offCount = data.length - liveCount - staleCount;
+
+            document.getElementById('stat-live').textContent = liveCount;
+            document.getElementById('stat-stale').textContent = staleCount;
+            document.getElementById('stat-off').textContent = offCount;
+
+            const topSub = document.getElementById('topbar-sub');
+            if (topSub) {
+                topSub.textContent = `● ${liveCount} Live • ${staleCount} Lambat • ${data.length} Anggota`;
+            }
 
             if (data.length === 0) {
-                memberListEl.innerHTML = '<div class="empty-note">Belum ada anggota yang membagikan lokasi.</div>';
-                statusEl.innerText = '🛰️ Belum ada sinyal anggota';
+                memberListEl.innerHTML = '<div class="empty-note">Belum ada anggota terdaftar.</div>';
+                alertEl.innerHTML = '';
                 return;
             }
 
-            const leader = data.find(u => u.is_leader) || data[0];
+            const leader = data.find(u => u.is_leader) || data.find(u => u.has_lokasi) || null;
+            const leaderHasCoords = leader && leader.has_lokasi && leader.latitude !== null && leader.longitude !== null;
+
+            const activeIds = new Set();
+            let laggingMembers = [];
             let html = '';
-            let coords = [];
 
             data.forEach(user => {
-                const isOnline = Boolean(user.online);
-                const onlineClass = isOnline ? 'online' : 'offline';
-                const lat = parseFloat(user.latitude);
-                const lng = parseFloat(user.longitude);
-                const hasCoords = !Number.isNaN(lat) && !Number.isNaN(lng);
+                const hasCoords = Boolean(user.has_lokasi) && user.latitude !== null && user.longitude !== null;
+                let jarakKm = null;
+                let jarakText = 'Belum GPS';
 
-                let jarakText = '-';
-                if (hasCoords && leader && !Number.isNaN(parseFloat(leader.latitude)) && !Number.isNaN(parseFloat(leader.longitude))) {
-                    const d = haversineKm(parseFloat(leader.latitude), parseFloat(leader.longitude), lat, lng);
-                    jarakText = user.id == leader.id ? 'Leader' : `${d.toFixed(1)} km dari leader`;
+                if (hasCoords) {
+                    if (leaderHasCoords) {
+                        if (user.id === leader.id) {
+                            jarakText = 'Pemimpin Rombongan';
+                        } else {
+                            jarakKm = haversineKm(leader.latitude, leader.longitude, user.latitude, user.longitude);
+                            jarakText = formatDistance(jarakKm) + ' dari Leader';
+                        }
+                    } else {
+                        jarakText = 'GPS tersedia';
+                    }
                 }
 
+                const isLagging = !user.is_leader && jarakKm !== null && jarakKm >= LAG_WARN_KM && user.signal !== 'none';
+                if (isLagging) {
+                    laggingMembers.push({ nama: user.nama, km: jarakKm });
+                }
+
+                const badgeCls = user.is_leader ? 'leader' : (user.signal === 'live' ? 'live' : (user.signal === 'stale' ? 'stale' : ''));
+                const isMe = user.id === CURRENT_USER_ID;
+                const signalLabel = user.signal === 'live' ? 'LIVE' : (user.signal === 'stale' ? 'LAMBAT' : (user.signal === 'offline' ? 'OFFLINE' : 'BELUM GPS'));
+                const speedMeta = user.kecepatan !== null ? `<span>⚡ ${Math.round(Number(user.kecepatan))} km/j</span>` : '';
+                const accMeta = user.akurasi !== null ? `<span>±${Math.round(Number(user.akurasi))}m</span>` : '';
+
                 html += `
-                <div class="member" data-lat="${hasCoords ? lat : ''}" data-lng="${hasCoords ? lng : ''}">
-                    <div class="badge ${user.is_leader ? 'leader' : ''}">${escapeHtml(user.no_urut ?? '?')}</div>
-                    <div>
-                        <b>${escapeHtml(user.nama)}</b><br>
-                        <span style="font-size:11px; color:#adb5bd;">${escapeHtml(jarakText)}</span><br>
-                        <span class="${onlineClass}">● ${onlineClass}</span>
+                <div class="member-card ${isLagging ? 'lagging' : ''} ${isMe ? 'is-me' : ''} ${!hasCoords ? 'no-gps' : ''}"
+                     data-member-id="${user.id}"
+                     data-lat="${hasCoords ? user.latitude : ''}"
+                     data-lng="${hasCoords ? user.longitude : ''}">
+                    <div class="avatar-badge ${badgeCls}">${escapeHtml(user.no_urut ?? '?')}</div>
+                    <div class="member-info">
+                        <div class="member-top">
+                            <span class="member-name">${escapeHtml(user.nama)}</span>
+                            ${user.is_leader ? '<span class="mini-tag leader">Leader</span>' : ''}
+                            ${isMe ? '<span class="mini-tag me">Saya</span>' : ''}
+                            ${isLagging ? '<span class="mini-tag warn">Tertinggal</span>' : ''}
+                        </div>
+                        <div class="member-meta">
+                            <span class="signal-dot ${escapeHtml(user.signal)}">● ${signalLabel}</span>
+                            <span>${escapeHtml(formatAgo(user.detik_lalu))}</span>
+                        </div>
+                        <div class="member-meta">
+                            <span>📏 ${escapeHtml(jarakText)}</span>
+                            ${speedMeta}
+                            ${accMeta}
+                        </div>
                     </div>
                 </div>`;
 
                 if (hasCoords) {
-                    const pos = [lat, lng];
-                    coords.push(pos);
-                    const icon = makeMarkerIcon(user);
+                    activeIds.add(String(user.id));
+                    const pos = [user.latitude, user.longitude];
+                    const icon = makeMemberIcon(user);
+                    const popupHtml = makeMemberPopupHtml(user, jarakText);
 
-                    if (markers[user.id]) {
-                        markers[user.id].setLatLng(pos).setIcon(icon);
+                    if (memberMarkers[user.id]) {
+                        memberMarkers[user.id].setLatLng(pos).setIcon(icon).setPopupContent(popupHtml);
                     } else {
-                        markers[user.id] = L.marker(pos, { icon })
+                        memberMarkers[user.id] = L.marker(pos, { icon, zIndexOffset: user.is_leader ? 500 : 200 })
                             .addTo(map)
-                            .bindPopup(`<b>${escapeHtml(user.nama)}</b>`);
+                            .bindPopup(popupHtml);
+                    }
+
+                    if (user.akurasi !== null && Number(user.akurasi) > 0 && user.signal !== 'offline') {
+                        const rad = Math.min(Number(user.akurasi), 500);
+                        const circleColor = user.is_leader ? '#00e676' : '#00e5ff';
+                        if (memberAccuracyCircles[user.id]) {
+                            memberAccuracyCircles[user.id].setLatLng(pos).setRadius(rad);
+                        } else {
+                            memberAccuracyCircles[user.id] = L.circle(pos, {
+                                radius: rad,
+                                color: circleColor,
+                                weight: 1,
+                                fillColor: circleColor,
+                                fillOpacity: 0.08,
+                                interactive: false
+                            }).addTo(map);
+                        }
+                    } else if (memberAccuracyCircles[user.id]) {
+                        map.removeLayer(memberAccuracyCircles[user.id]);
+                        delete memberAccuracyCircles[user.id];
                     }
                 }
             });
 
-            if (coords.length > 1) {
-                if (routeLine) {
-                    routeLine.setLatLngs(coords);
-                } else {
-                    routeLine = L.polyline(coords, { color: '#00ff88', weight: 4 }).addTo(map);
+            // Clean removed markers
+            Object.keys(memberMarkers).forEach(id => {
+                if (!activeIds.has(id)) {
+                    map.removeLayer(memberMarkers[id]);
+                    delete memberMarkers[id];
                 }
-            }
+            });
+            Object.keys(memberAccuracyCircles).forEach(id => {
+                if (!activeIds.has(id)) {
+                    map.removeLayer(memberAccuracyCircles[id]);
+                    delete memberAccuracyCircles[id];
+                }
+            });
 
-            if (!hasCentered && coords.length > 0) {
-                map.setView(coords[0], 13);
-                hasCentered = true;
+            let alertsHtml = '';
+            if (payload.schema_outdated) {
+                alertsHtml += `<div class="schema-alert">⚠️ Database belum dimigrasi. Jalankan <b>migrate-tracking.sql</b> agar fitur role Leader, akurasi, kecepatan &amp; arah GPS aktif penuh.</div>`;
             }
-
-            const onlineCount = data.filter(u => u.online).length;
-            statusEl.innerText = `🛰️ ${onlineCount}/${data.length} anggota online`;
+            if (laggingMembers.length > 0) {
+                const names = laggingMembers.map(m => `${escapeHtml(m.nama)} (${formatDistance(m.km)})`).join(', ');
+                alertsHtml += `<div class="lag-alert">🚨 <b>Jarak renggang (&ge; ${LAG_WARN_KM} km):</b> ${names}</div>`;
+            }
+            alertEl.innerHTML = alertsHtml;
             memberListEl.innerHTML = html;
 
-            memberListEl.querySelectorAll('.member').forEach(el => {
+            memberListEl.querySelectorAll('.member-card').forEach(el => {
                 el.addEventListener('click', () => {
                     const lat = parseFloat(el.dataset.lat);
                     const lng = parseFloat(el.dataset.lng);
+                    const id = el.dataset.memberId;
                     if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
-                        map.setView([lat, lng], 15);
+                        map.setView([lat, lng], 16, { animate: true });
+                        if (memberMarkers[id]) memberMarkers[id].openPopup();
                     }
                 });
             });
+
+            if (!hasInitialFit && (activeIds.size > 0 || restPointsData.length > 0)) {
+                fitAllOnMap();
+                hasInitialFit = true;
+            }
+
+            // Refresh rest distances against updated member/leader positions
+            if (restPointsData.length > 0) {
+                renderRestList();
+            }
         })
         .catch(() => {
-            document.getElementById('radar-status').innerText = '⚠️ Gagal mengambil data lokasi';
+            document.getElementById('gps-telemetry').textContent = '⚠️ Gagal mengambil data lokasi server';
         });
 }
 
-// RADAR SYSTEM
-let radarInterval = null;
+// ===== LIVE GPS WATCH =====
+function sendLocation(coords, force = false) {
+    const now = Date.now();
+    if (!force && (now - lastSendAt) < 3000) return;
+    lastSendAt = now;
 
-function kirimLokasi() {
-    navigator.geolocation.getCurrentPosition(
-        pos => {
-            const fd = new FormData();
-            fd.append('id_anggota', CURRENT_USER_ID);
-            fd.append('lat', pos.coords.latitude);
-            fd.append('lng', pos.coords.longitude);
+    const speedKmh = (coords.speed !== null && coords.speed !== undefined && !Number.isNaN(coords.speed) && coords.speed >= 0)
+        ? (coords.speed * 3.6)
+        : '';
+    const heading = (coords.heading !== null && coords.heading !== undefined && !Number.isNaN(coords.heading))
+        ? coords.heading
+        : '';
+    const accuracy = (coords.accuracy !== null && coords.accuracy !== undefined && !Number.isNaN(coords.accuracy))
+        ? coords.accuracy
+        : '';
 
-            fetch('update-lokasi.php', { method: 'POST', body: fd })
-                .then(() => updateRadar())
-                .catch(err => console.error('Gagal kirim lokasi:', err));
-        },
-        () => {
-            document.getElementById('radar-status').innerText = '⚠️ Gagal membaca GPS';
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
-    );
+    const fd = new FormData();
+    fd.append('id_anggota', CURRENT_USER_ID);
+    fd.append('lat', coords.latitude);
+    fd.append('lng', coords.longitude);
+    if (accuracy !== '') fd.append('akurasi', accuracy.toFixed(1));
+    if (speedKmh !== '') fd.append('kecepatan', speedKmh.toFixed(1));
+    if (heading !== '') fd.append('heading', heading.toFixed(1));
+
+    const accTxt = accuracy !== '' ? `±${Math.round(accuracy)}m` : '-';
+    const spdTxt = speedKmh !== '' ? `${Math.round(speedKmh)} km/j` : '0 km/j';
+    document.getElementById('gps-telemetry').textContent = `🛰️ LIVE • Akurasi ${accTxt} • ${spdTxt}`;
+
+    fetch('update-lokasi.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(() => updateRadar())
+        .catch(() => {
+            document.getElementById('gps-telemetry').textContent = '⚠️ Sinyal lemah, gagal kirim koordinat';
+        });
 }
 
 function toggleRadar() {
     const btn = document.getElementById('radarBtn');
 
-    if (!radarInterval) {
+    if (watchId === null) {
         if (!navigator.geolocation) {
             alert('Browser ini tidak mendukung GPS.');
             return;
         }
 
-        navigator.geolocation.getCurrentPosition(
-            () => {
-                btn.innerHTML = '🛰️ RADAR AKTIF';
+        document.getElementById('gps-telemetry').textContent = '🛰️ Mengunci sinyal GPS...';
+
+        watchId = navigator.geolocation.watchPosition(
+            pos => {
+                myLastPos = pos.coords;
+                btn.innerHTML = '🛰️ RADAR LIVE AKTIF';
                 btn.classList.add('active');
-                kirimLokasi();
-                radarInterval = setInterval(kirimLokasi, 5000);
+                sendLocation(pos.coords, false);
             },
-            () => {
-                alert('GPS tidak diizinkan! Aktifkan izin lokasi di browser.');
+            err => {
+                let msg = 'Gagal membaca GPS';
+                if (err.code === 1) {
+                    msg = 'Izin lokasi ditolak! Aktifkan GPS browser.';
+                    stopRadar();
+                    alert(msg);
+                } else if (err.code === 2) {
+                    msg = 'Sinyal GPS belum tersedia';
+                } else if (err.code === 3) {
+                    msg = 'Timeout mengunci GPS, mencoba lagi...';
+                }
+                document.getElementById('gps-telemetry').textContent = '⚠️ ' + msg;
             },
-            { enableHighAccuracy: true, timeout: 10000 }
+            {
+                enableHighAccuracy: true,
+                maximumAge: 1000,
+                timeout: 15000
+            }
         );
+
+        // Heartbeat tiap 10 detik walau sedang diam di titik rest/lampu merah
+        heartbeatTimer = setInterval(() => {
+            if (myLastPos) {
+                sendLocation(myLastPos, true);
+            }
+        }, 10000);
+
+        showToast('Radar live diaktifkan! Posisi dikirim real-time.');
     } else {
-        clearInterval(radarInterval);
-        radarInterval = null;
-        btn.innerHTML = '🚀 AKTIFKAN RADAR';
-        btn.classList.remove('active');
+        stopRadar();
+        showToast('Radar live dimatikan.');
     }
 }
 
-// CHAT
+function stopRadar() {
+    const btn = document.getElementById('radarBtn');
+    if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+    }
+    if (heartbeatTimer !== null) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+    }
+    btn.innerHTML = '🚀 AKTIFKAN RADAR LIVE';
+    btn.classList.remove('active');
+    document.getElementById('gps-telemetry').textContent = '🛰️ GPS standby — tekan tombol untuk siaran live';
+}
+
+// ===== WAKE LOCK =====
+async function toggleWakeLock() {
+    const btn = document.getElementById('btn-wake');
+    if (!('wakeLock' in navigator)) {
+        showToast('Browser tidak mendukung Wake Lock.', 'err');
+        return;
+    }
+    try {
+        if (!wakeLock) {
+            wakeLock = await navigator.wakeLock.request('screen');
+            btn.classList.add('active');
+            btn.textContent = '💡 Nyala';
+            showToast('Layar dijaga tetap menyala.');
+            wakeLock.addEventListener('release', () => {
+                wakeLock = null;
+                btn.classList.remove('active');
+                btn.textContent = '💡 Layar';
+            });
+        } else {
+            await wakeLock.release();
+            wakeLock = null;
+            btn.classList.remove('active');
+            btn.textContent = '💡 Layar';
+        }
+    } catch {
+        showToast('Gagal mengaktifkan kunci layar.', 'err');
+    }
+}
+
+// ===== MAP FOCUS =====
+function fitAllOnMap() {
+    const bounds = [];
+    membersData.forEach(u => {
+        if (u.has_lokasi && u.latitude !== null && u.longitude !== null) {
+            bounds.push([u.latitude, u.longitude]);
+        }
+    });
+    restPointsData.forEach(r => {
+        bounds.push([r.latitude, r.longitude]);
+    });
+    if (bounds.length === 1) {
+        map.setView(bounds[0], 15, { animate: true });
+    } else if (bounds.length > 1) {
+        map.fitBounds(bounds, { padding: [56, 56], maxZoom: 16 });
+    }
+}
+
+function focusMe() {
+    if (myLastPos) {
+        map.setView([myLastPos.latitude, myLastPos.longitude], 16, { animate: true });
+        return;
+    }
+    const me = membersData.find(u => u.id === CURRENT_USER_ID && u.has_lokasi);
+    if (me) {
+        map.setView([me.latitude, me.longitude], 16, { animate: true });
+        if (memberMarkers[me.id]) memberMarkers[me.id].openPopup();
+    } else {
+        showToast('Posisi Anda belum aktif. Aktifkan Radar dulu.', 'err');
+    }
+}
+
+function focusLeader() {
+    const leader = membersData.find(u => u.is_leader && u.has_lokasi);
+    if (leader) {
+        map.setView([leader.latitude, leader.longitude], 16, { animate: true });
+        if (memberMarkers[leader.id]) memberMarkers[leader.id].openPopup();
+    } else {
+        showToast('Lokasi Leader belum tersedia.', 'err');
+    }
+}
+
+// ===== REST POINTS (TITIK REST) =====
+function makeRestIcon(r) {
+    const isDone = r.status === 'tercapai';
+    const label = `${isDone ? '✓ ' : '⛺ '}R${r.urutan}`;
+    return L.divIcon({
+        className: 'custom-rest-icon',
+        html: `<div class="rest-pin ${isDone ? 'done' : ''}">${escapeHtml(label)}</div>`,
+        iconSize: [52, 26],
+        iconAnchor: [26, 13]
+    });
+}
+
+function makeRestPopupHtml(r) {
+    const isDone = r.status === 'tercapai';
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`;
+    let leaderBtns = '';
+    if (isLeader) {
+        leaderBtns = `
+            <button type="button" class="btn-xs ok" data-action="toggle-rest" data-id="${r.id_rest}" data-next="${isDone ? 'belum' : 'tercapai'}">
+                ${isDone ? '↺ Belum' : '✓ Tercapai'}
+            </button>
+            <button type="button" class="btn-xs" data-action="edit-rest" data-id="${r.id_rest}">✏️ Edit</button>
+            <button type="button" class="btn-xs del" data-action="del-rest" data-id="${r.id_rest}">🗑️</button>
+        `;
+    }
+    return `<div class="popup-body">
+        <div class="popup-title">⛺ R${escapeHtml(r.urutan)} — ${escapeHtml(r.nama_rest)}</div>
+        <div>Status: <b style="color:${isDone ? '#00e676' : '#ffab73'};">${isDone ? 'TERCAPAI' : 'BELUM TERCAPAI'}</b></div>
+        ${r.catatan ? `<div style="margin-top:4px; color:#cbd5e1;">${escapeHtml(r.catatan)}</div>` : ''}
+        <div class="popup-actions">
+            <a class="btn-xs nav" href="${navUrl}" target="_blank" rel="noopener noreferrer">🧭 Navigasi</a>
+            ${leaderBtns}
+        </div>
+    </div>`;
+}
+
+function loadTitikRest() {
+    fetch('get-titik-rest.php')
+        .then(res => {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        })
+        .then(payload => {
+            if (payload.status !== 'success') return;
+            if (typeof payload.is_leader === 'boolean') {
+                isLeader = payload.is_leader;
+            }
+            const list = Array.isArray(payload.data) ? payload.data : [];
+
+            if (hasLoadedRestOnce) {
+                list.forEach(r => {
+                    if (!knownRestIds.has(r.id_rest)) {
+                        showToast(`⛺ Titik rest baru: R${r.urutan} — ${r.nama_rest}`, 'rest');
+                    }
+                });
+            }
+            knownRestIds = new Set(list.map(r => r.id_rest));
+            hasLoadedRestOnce = true;
+
+            restPointsData = list;
+            document.getElementById('count-rest').textContent = list.length;
+
+            syncRestMarkers();
+            renderRestList();
+        })
+        .catch(() => {});
+}
+
+function syncRestMarkers() {
+    const activeIds = new Set();
+    const routeCoords = [];
+
+    restPointsData.forEach(r => {
+        activeIds.add(String(r.id_rest));
+        const pos = [r.latitude, r.longitude];
+        routeCoords.push(pos);
+        const icon = makeRestIcon(r);
+        const popup = makeRestPopupHtml(r);
+
+        if (restMarkers[r.id_rest]) {
+            restMarkers[r.id_rest].setLatLng(pos).setIcon(icon).setPopupContent(popup);
+        } else {
+            restMarkers[r.id_rest] = L.marker(pos, { icon, zIndexOffset: 400 })
+                .addTo(map)
+                .bindPopup(popup);
+        }
+    });
+
+    Object.keys(restMarkers).forEach(id => {
+        if (!activeIds.has(id)) {
+            map.removeLayer(restMarkers[id]);
+            delete restMarkers[id];
+        }
+    });
+
+    if (routeCoords.length > 1) {
+        if (restRouteLine) {
+            restRouteLine.setLatLngs(routeCoords);
+        } else {
+            restRouteLine = L.polyline(routeCoords, {
+                color: '#ff5e00',
+                weight: 3,
+                dashArray: '8, 8',
+                opacity: 0.85
+            }).addTo(map);
+        }
+    } else if (restRouteLine) {
+        map.removeLayer(restRouteLine);
+        restRouteLine = null;
+    }
+}
+
+function renderRestList() {
+    const el = document.getElementById('rest-list');
+    if (restPointsData.length === 0) {
+        el.innerHTML = '<div class="empty-note">Belum ada titik rest yang dibuat Leader.</div>';
+        return;
+    }
+
+    const me = membersData.find(u => u.id === CURRENT_USER_ID && u.has_lokasi);
+    const myLat = myLastPos ? myLastPos.latitude : (me ? me.latitude : null);
+    const myLng = myLastPos ? myLastPos.longitude : (me ? me.longitude : null);
+    const leader = membersData.find(u => u.is_leader && u.has_lokasi);
+
+    el.innerHTML = restPointsData.map(r => {
+        const isDone = r.status === 'tercapai';
+        const distMe = (myLat !== null && myLng !== null)
+            ? `<span>📍 Dari saya: ${escapeHtml(formatDistance(haversineKm(myLat, myLng, r.latitude, r.longitude)))}</span>`
+            : '';
+        const distLeader = (leader && leader.latitude !== null && leader.longitude !== null)
+            ? `<span>👑 Dari leader: ${escapeHtml(formatDistance(haversineKm(leader.latitude, leader.longitude, r.latitude, r.longitude)))}</span>`
+            : '';
+        const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${r.latitude},${r.longitude}`;
+
+        return `
+        <div class="rest-card ${isDone ? 'done' : ''}" data-lat="${r.latitude}" data-lng="${r.longitude}" data-rest-id="${r.id_rest}">
+            <div class="rest-head">
+                <span class="rest-pill">${isDone ? '✓ ' : ''}R${escapeHtml(r.urutan)}</span>
+                <span class="rest-name">${escapeHtml(r.nama_rest)}</span>
+                <span class="rest-status-text">${isDone ? 'Tercapai' : 'Aktif'}</span>
+            </div>
+            ${r.catatan ? `<p class="rest-note">${escapeHtml(r.catatan)}</p>` : ''}
+            ${(distMe || distLeader) ? `<div class="rest-dist">${distMe}${distLeader}</div>` : ''}
+            <div class="rest-btns">
+                <a class="btn-xs nav" href="${navUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🧭 Navigasi</a>
+                ${isLeader ? `
+                    <button type="button" class="btn-xs ok" data-action="toggle-rest" data-id="${r.id_rest}" data-next="${isDone ? 'belum' : 'tercapai'}">
+                        ${isDone ? '↺ Buka' : '✓ Tercapai'}
+                    </button>
+                    <button type="button" class="btn-xs" data-action="edit-rest" data-id="${r.id_rest}">✏️ Edit</button>
+                    <button type="button" class="btn-xs del" data-action="del-rest" data-id="${r.id_rest}">🗑️</button>
+                ` : ''}
+            </div>
+        </div>`;
+    }).join('');
+
+    el.querySelectorAll('.rest-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+            if (e.target.closest('button, a')) return;
+            const lat = parseFloat(card.dataset.lat);
+            const lng = parseFloat(card.dataset.lng);
+            const id = card.dataset.restId;
+            if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
+                map.setView([lat, lng], 16, { animate: true });
+                if (restMarkers[id]) restMarkers[id].openPopup();
+            }
+        });
+    });
+}
+
+// Delegate action buttons inside both rest list and Leaflet popups
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    const id = parseInt(btn.dataset.id, 10);
+    if (!id) return;
+
+    if (action === 'toggle-rest') {
+        e.stopPropagation();
+        toggleRestStatus(id, btn.dataset.next);
+    } else if (action === 'edit-rest') {
+        e.stopPropagation();
+        const item = restPointsData.find(r => r.id_rest === id);
+        if (item) openRestModal(item);
+    } else if (action === 'del-rest') {
+        e.stopPropagation();
+        deleteRestPoint(id);
+    }
+});
+
+function togglePickMode(forceState) {
+    pickMode = typeof forceState === 'boolean' ? forceState : !pickMode;
+    document.getElementById('map').classList.toggle('pick-mode', pickMode);
+    document.getElementById('pick-banner').classList.toggle('show', pickMode);
+    const pickBtn = document.getElementById('btn-rest-pick');
+    if (pickBtn) pickBtn.classList.toggle('active', pickMode);
+    if (!pickMode && pickPreviewMarker) {
+        map.removeLayer(pickPreviewMarker);
+        pickPreviewMarker = null;
+    }
+}
+
+function openRestAtMyLocation() {
+    if (myLastPos) {
+        openRestModal({ lat: myLastPos.latitude, lng: myLastPos.longitude });
+        return;
+    }
+    if (!navigator.geolocation) {
+        showToast('Browser tidak mendukung GPS.', 'err');
+        return;
+    }
+    showToast('Mengambil lokasi GPS Anda...');
+    navigator.geolocation.getCurrentPosition(
+        pos => {
+            myLastPos = pos.coords;
+            openRestModal({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {
+            showToast('GPS gagal dibaca. Gunakan "Pilih di Peta".', 'err');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+    );
+}
+
+function openRestModal(data = {}) {
+    const isEdit = Boolean(data.id_rest);
+    document.getElementById('rest-modal-title').textContent = isEdit
+        ? `✏️ Edit Titik Rest (R${data.urutan})`
+        : '⛺ Tambah Titik Rest';
+    document.getElementById('rest-id').value = isEdit ? data.id_rest : '';
+    document.getElementById('rest-nama').value = isEdit ? (data.nama_rest || '') : '';
+    document.getElementById('rest-catatan').value = isEdit ? (data.catatan || '') : '';
+    document.getElementById('rest-status').value = isEdit ? (data.status || 'belum') : 'belum';
+
+    const nextUrutan = restPointsData.reduce((m, r) => Math.max(m, Number(r.urutan) || 0), 0) + 1;
+    document.getElementById('rest-urutan').value = isEdit ? data.urutan : nextUrutan;
+
+    const latVal = data.latitude ?? data.lat ?? '';
+    const lngVal = data.longitude ?? data.lng ?? '';
+    document.getElementById('rest-lat').value = latVal !== '' ? Number(latVal).toFixed(6) : '';
+    document.getElementById('rest-lng').value = lngVal !== '' ? Number(lngVal).toFixed(6) : '';
+
+    const errBox = document.getElementById('rest-modal-err');
+    errBox.style.display = 'none';
+    errBox.textContent = '';
+
+    document.getElementById('rest-modal').classList.add('open');
+    setTimeout(() => document.getElementById('rest-nama').focus(), 80);
+}
+
+function closeRestModal() {
+    document.getElementById('rest-modal').classList.remove('open');
+    if (pickPreviewMarker) {
+        map.removeLayer(pickPreviewMarker);
+        pickPreviewMarker = null;
+    }
+}
+
+function submitRestForm(event) {
+    event.preventDefault();
+    const errBox = document.getElementById('rest-modal-err');
+    const saveBtn = document.getElementById('rest-save-btn');
+    errBox.style.display = 'none';
+
+    const idRest = document.getElementById('rest-id').value;
+    const fd = new FormData();
+    if (idRest) fd.append('id_rest', idRest);
+    fd.append('nama_rest', document.getElementById('rest-nama').value.trim());
+    fd.append('urutan', document.getElementById('rest-urutan').value);
+    fd.append('status', document.getElementById('rest-status').value);
+    fd.append('catatan', document.getElementById('rest-catatan').value.trim());
+    fd.append('lat', document.getElementById('rest-lat').value);
+    fd.append('lng', document.getElementById('rest-lng').value);
+
+    saveBtn.disabled = true;
+    fetch(idRest ? 'update-titik-rest.php' : 'tambah-titik-rest.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status !== 'success') {
+                errBox.textContent = res.message || 'Gagal menyimpan titik rest';
+                errBox.style.display = 'block';
+                return;
+            }
+            closeRestModal();
+            showToast(idRest ? 'Titik rest diperbarui.' : '⛺ Titik rest ditambahkan!', 'rest');
+            loadTitikRest();
+            if (res.data && res.data.latitude && res.data.longitude) {
+                map.setView([res.data.latitude, res.data.longitude], 15, { animate: true });
+            }
+        })
+        .catch(() => {
+            errBox.textContent = 'Terjadi gangguan jaringan.';
+            errBox.style.display = 'block';
+        })
+        .finally(() => {
+            saveBtn.disabled = false;
+        });
+}
+
+function toggleRestStatus(idRest, nextStatus) {
+    const fd = new FormData();
+    fd.append('id_rest', idRest);
+    fd.append('status', nextStatus);
+    fetch('update-titik-rest.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'success') {
+                showToast(nextStatus === 'tercapai' ? '✓ Titik rest ditandai tercapai!' : 'Titik rest dibuka kembali.', 'rest');
+                loadTitikRest();
+            } else {
+                showToast(res.message || 'Gagal update status', 'err');
+            }
+        })
+        .catch(() => showToast('Gagal terhubung ke server', 'err'));
+}
+
+function deleteRestPoint(idRest) {
+    if (!confirm('Hapus titik rest ini dari peta?')) return;
+    const fd = new FormData();
+    fd.append('id_rest', idRest);
+    fetch('hapus-titik-rest.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.status === 'success') {
+                showToast('Titik rest dihapus.');
+                loadTitikRest();
+            } else {
+                showToast(res.message || 'Gagal menghapus', 'err');
+            }
+        })
+        .catch(() => showToast('Gagal terhubung ke server', 'err'));
+}
+
+// ===== CHAT =====
+function renderChatInto(elId, data) {
+    const box = document.getElementById(elId);
+    if (!box) return;
+    if (!Array.isArray(data) || data.length === 0) {
+        box.innerHTML = '<div class="empty-note">Belum ada pesan.</div>';
+        return;
+    }
+    const atBottom = box.scrollHeight - box.scrollTop <= box.clientHeight + 24;
+    box.innerHTML = data.map(c => {
+        const dateObj = c.created_at ? new Date(String(c.created_at).replace(' ', 'T')) : null;
+        const t = (dateObj && !Number.isNaN(dateObj.getTime()))
+            ? dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+            : '';
+        return `<div class="chat-bubble">
+            <div class="sender">${escapeHtml(c.nama)}</div>
+            <div>${escapeHtml(c.pesan)}</div>
+            ${t ? `<div class="time">${escapeHtml(t)}</div>` : ''}
+        </div>`;
+    }).join('');
+    if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
 function loadChat() {
     fetch('get-chat.php')
         .then(res => {
@@ -488,30 +1984,14 @@ function loadChat() {
             return res.json();
         })
         .then(data => {
-            const box = document.getElementById('chat-messages');
-            if (!Array.isArray(data) || data.length === 0) {
-                box.innerHTML = '<div class="empty-note">Belum ada pesan.</div>';
-                return;
-            }
-            const atBottom = box.scrollHeight - box.scrollTop <= box.clientHeight + 20;
-            box.innerHTML = data.map(c => {
-                const dateObj = c.created_at ? new Date(String(c.created_at).replace(' ', 'T')) : null;
-                const t = (dateObj && !Number.isNaN(dateObj.getTime()))
-                    ? dateObj.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-                    : '';
-                return `<div class="chat-bubble">
-                    <div class="sender">${escapeHtml(c.nama)}</div>
-                    <div>${escapeHtml(c.pesan)}</div>
-                    ${t ? `<div class="time">${escapeHtml(t)}</div>` : ''}
-                </div>`;
-            }).join('');
-            if (atBottom) box.scrollTop = box.scrollHeight;
+            renderChatInto('chat-messages-desktop', data);
+            renderChatInto('chat-messages-mobile', data);
         })
         .catch(() => {});
 }
 
-function kirimPesan() {
-    const input = document.getElementById('chat-input');
+function kirimPesan(inputId) {
+    const input = document.getElementById(inputId);
     const pesan = input.value.trim();
     if (!pesan) return;
 
@@ -526,16 +2006,34 @@ function kirimPesan() {
                 input.value = '';
                 loadChat();
             } else {
-                alert(res.message || 'Gagal mengirim pesan.');
+                showToast(res.message || 'Gagal mengirim pesan.', 'err');
             }
         })
-        .catch(() => alert('Gagal mengirim pesan.'));
+        .catch(() => showToast('Gagal mengirim pesan.', 'err'));
 }
 
+function clearChat() {
+    if (!confirm('Hapus semua pesan chat untuk seluruh anggota?')) return;
+    fetch('clear-chat.php', { method: 'POST' })
+        .then(res => res.json())
+        .then(res => {
+            if (res.status === 'success') {
+                showToast(res.message || 'Chat dibersihkan.');
+                loadChat();
+            } else {
+                showToast(res.message || 'Gagal membersihkan chat.', 'err');
+            }
+        })
+        .catch(() => showToast('Gagal terhubung ke server.', 'err'));
+}
+
+// ===== BOOT =====
 loadChat();
 updateRadar();
+loadTitikRest();
 setInterval(loadChat, 5000);
-setInterval(updateRadar, 5000);
+setInterval(updateRadar, 4000);
+setInterval(loadTitikRest, 6000);
 </script>
 
 </body>

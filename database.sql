@@ -8,10 +8,15 @@ CREATE TABLE IF NOT EXISTS `anggota` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `nama` VARCHAR(100) NOT NULL,
   `username` VARCHAR(50) NOT NULL,
+  `password_hash` VARCHAR(255) DEFAULT NULL,
   `status` ENUM('online', 'offline') NOT NULL DEFAULT 'offline',
+  `role` ENUM('leader', 'member') NOT NULL DEFAULT 'member',
   `no_urut` INT UNSIGNED NOT NULL DEFAULT 1,
   `latitude` DECIMAL(10, 7) DEFAULT NULL,
   `longitude` DECIMAL(10, 7) DEFAULT NULL,
+  `akurasi` DECIMAL(8, 2) DEFAULT NULL,
+  `kecepatan` DECIMAL(6, 2) DEFAULT NULL,
+  `heading` DECIMAL(5, 1) DEFAULT NULL,
   `terakhir_online` DATETIME DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_anggota_username` (`username`)
@@ -90,5 +95,19 @@ CREATE TABLE IF NOT EXISTS `titik_rest` (
   CONSTRAINT `fk_rest_trip` FOREIGN KEY (`id_trip`) REFERENCES `trip` (`id_trip`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-INSERT IGNORE INTO `anggota` (`id`, `nama`, `username`, `status`, `no_urut`) VALUES
-  (1, 'Elliot', 'elliot', 'online', 1);
+INSERT IGNORE INTO `anggota` (`id`, `nama`, `username`, `status`, `role`, `no_urut`) VALUES
+  (1,  'RUSWANDI BOC', 'ruswandi',    'online',  'leader', 1),
+  (2,  'ERWAN',        'erwan',       'offline', 'member', 2),
+  (3,  'MANYIR',       'manyir',      'offline', 'member', 3),
+  (4,  'WILDAN',       'wildan',      'offline', 'member', 4),
+  (5,  'SURI',         'suri',        'offline', 'member', 5),
+  (6,  'AMIN',         'amin',        'offline', 'member', 6),
+  (7,  'AWALDI',       'awaldi',      'offline', 'member', 7),
+  (8,  'DANDI',        'dandi',       'offline', 'member', 8),
+  (9,  'OTONG',        'otong',       'offline', 'member', 9),
+  (10, 'HERUL',        'herul',       'offline', 'member', 10),
+  (11, 'RIZKI',        'rizki',       'offline', 'member', 11),
+  (12, 'ADE MAULANA',  'ade_maulana', 'offline', 'member', 12),
+  (13, 'ALFIN',        'alfin',       'offline', 'member', 13),
+  (14, 'AQMAL',        'aqmal',       'offline', 'member', 14),
+  (15, 'ALDI',         'aldi',        'offline', 'member', 15);
